@@ -98,7 +98,7 @@ export default function PacketLogTab() {
           onClick={() => eng.setIsLive(!eng.isLive)}
           className={`h-7 px-3 rounded text-[10px] font-bold tracking-widest flex items-center gap-1.5 ${eng.isLive ? "bg-emerald-500 text-white" : "bg-amber-500 text-[#1a1200]"}`}
         >
-          {eng.isLive ? <><span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" /> LIVE</> : <><Pause className="h-3 w-3" /> PAUSED</>}
+          {eng.isLive ? <><span className="h-1.5 w-1.5 rounded-full bg-white" /> LIVE</> : <><Pause className="h-3 w-3" /> PAUSED</>}
         </button>
         <button
           onClick={() => exportCsv(packets, settings.missionName)}

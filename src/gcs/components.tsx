@@ -130,7 +130,10 @@ export function Pill({
     <span
       className={`inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-[0.12em] uppercase whitespace-nowrap ${tones[tone]} ${className}`}
     >
-      {dot && <span className={`w-1.5 h-1.5 rounded-full ${dots[tone]} ${tone === "ok" || tone === "crit" ? "animate-pulse" : ""}`} />}
+      {/* Static dot: animating opacity on a shadowed dot repaints its glow every
+          frame, which cost more than a third of the frame budget on software
+          rasterisers. The colour already encodes state. */}
+      {dot && <span className={`w-1.5 h-1.5 rounded-full ${dots[tone]}`} />}
       {children}
     </span>
   );

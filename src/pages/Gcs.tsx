@@ -272,7 +272,7 @@ export default function Gcs() {
 
             <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
               <span className={`flex items-center gap-1.5 text-[9px] font-semibold tracking-[0.12em] ${stale ? "text-rose-300" : "text-slate-400"}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${stale ? "animate-pulse bg-rose-400" : eng.playback ? "bg-violet-400" : "bg-emerald-400"}`} />
+                <span className={`h-1.5 w-1.5 rounded-full ${stale ? "bg-rose-400" : eng.playback ? "bg-violet-400" : "bg-emerald-400"}`} />
                 {eng.playback ? `REC ${eng.playback.rate}×` : `${eng.packetStats.rateHz.toFixed(1)} Hz`}
               </span>
               <Pill tone={eng.packetStats.invalid > 0 ? "warn" : "neutral"}>{eng.packetStats.invalid} INV</Pill>

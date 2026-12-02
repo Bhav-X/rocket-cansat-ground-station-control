@@ -707,9 +707,12 @@ export function useTelemetryEngine() {
   const packets = useMemo(() => slicedPlayback ?? livePackets, [slicedPlayback, livePackets]);
 
   // Pace the whole-buffer folds once the history is large: recomputing them per
-  // packet would cost tens of milliseconds per frame at a 1M-packet ceiling.
-  // Below the limit the behaviour is unchanged (recompute on every packet).
-  const derivedKey = packets.length > DERIVED_EAGER_LIMIT ? derivedTick : packetRevision;
+  // packet would cost tens of milliseconds per frame at a large buffer.
+  // Below the limit live data recomputes on every packet. Playback always uses
+  // the 1 Hz tick: its packets change every animation frame, and packetRevision
+  // only moves on live ingest, so keying replay on it froze every aggregate at
+  // the first replayed packet ("1 sample" next to a thousands-sample profile).
+  const derivedKey = playback || packets.length > DERIVED_EAGER_LIMIT ? derivedTick : packetRevision;
 
   useEffect(() => {
     const id = window.setInterval(() => setDerivedTick((t) => t + 1), 1000);

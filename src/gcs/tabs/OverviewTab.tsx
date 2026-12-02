@@ -114,7 +114,7 @@ export default function OverviewTab() {
                   <Radio className="w-3 h-3" /> Flight phase
                 </div>
                 <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                  <span className="h-2.5 w-2.5 rounded-full animate-pulse" style={{ background: phaseColor, boxShadow: `0 0 12px ${phaseColor}` }} />
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: phaseColor, boxShadow: `0 0 12px ${phaseColor}` }} />
                   <span className="text-[27px] font-bold leading-none tracking-tight" style={{ color: phaseColor }}>
                     {phase.replace("_", " ")}
                   </span>

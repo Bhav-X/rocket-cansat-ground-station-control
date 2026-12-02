@@ -185,7 +185,7 @@ export default function SystemTab() {
                   { k: "Bytes received", v: `${(packetStats.bytesIn / 1024).toFixed(1)} kB` },
                   { k: "Jitter", v: `${packetStats.jitterMs.toFixed(0)} ms` },
                   { k: "Stale after", v: "3.5 s without a packet" },
-                  { k: "Est. memory", v: `${((eng.packets.length * 0.25) / 1024).toFixed(1)} MB` },
+                  { k: "Est. memory", v: `${((eng.packets.length * 0.44) / 1024).toFixed(1)} MB` },
                 ]}
               />
             </div>
