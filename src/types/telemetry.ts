@@ -98,10 +98,16 @@ export interface PpmConfig {
   name: string;
   unit: string;
   gas: string;
-  /** displayed = raw * slope + offset */
+  /** displayed = raw * slope + offset — applies to the flat `ppm` field only. */
   slope: number;
   offset: number;
   maxValue: number; // gauge full-scale
+  /**
+   * Per-channel calibration, keyed by the channel id the payload sends.
+   * Channels without an entry are displayed exactly as measured (×1, +0), so a
+   * gas slope can never silently rescale a PM2.5 reading in µg/m³.
+   */
+  channelCal?: Record<string, { slope: number; offset: number }>;
 }
 
 export interface WindConfig {
@@ -187,6 +193,20 @@ export interface MissionSummary {
   distanceM: number;
   gpsLockPct: number;
   sampleHz: number;
+  /** Wind estimated from the apogee → landing drift; null when not enough fixes. */
+  descentWind?: DescentWindSummary | null;
+}
+
+/** Depth-averaged wind derived from GPS drift under the canopy. Not a vane reading. */
+export interface DescentWindSummary {
+  /** Meteorological convention: the bearing the wind comes FROM, degrees. */
+  fromDirection: number;
+  /** Bearing the vehicle actually drifted toward, degrees. */
+  driftDirection: number;
+  speed: number; // m/s
+  driftM: number;
+  durationSec: number;
+  fixes: number;
 }
 
 export type GcsTab =

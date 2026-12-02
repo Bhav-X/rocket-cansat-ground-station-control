@@ -11,6 +11,7 @@
  */
 import type { MissionSummary, MissionState, TelemetryPacket } from "@/types/telemetry";
 import { inferState, normaliseState, parseLivePacket, splitCsvLine } from "./telemetryParse";
+import { estimateDescentWind } from "./derivedWind";
 
 export interface Recording {
   name: string;
@@ -388,6 +389,8 @@ export function summarise(packets: TelemetryPacket[], name: string, source: Miss
     }
   }
 
+  const windEstimate = estimateDescentWind(packets);
+
   return {
     name,
     source,
@@ -411,6 +414,16 @@ export function summarise(packets: TelemetryPacket[], name: string, source: Miss
     distanceM: distance,
     gpsLockPct: n ? (locked / n) * 100 : 0,
     sampleHz: t1 > t0 ? n / (t1 - t0) : 0,
+    descentWind: windEstimate.available
+      ? {
+          fromDirection: windEstimate.fromDirection,
+          driftDirection: windEstimate.driftDirection,
+          speed: windEstimate.speed,
+          driftM: windEstimate.driftM,
+          durationSec: windEstimate.durationSec,
+          fixes: windEstimate.fixes,
+        }
+      : null,
   };
 }
 

@@ -85,8 +85,20 @@ const PPM_NAMED: Array<{ keys: string[]; name: string; unit: string }> = [
   { keys: ["nh3"], name: "NH₃", unit: "ppm" },
   { keys: ["ch4"], name: "CH₄", unit: "ppm" },
   { keys: ["voc", "tvoc"], name: "VOC", unit: "ppb" },
+  { keys: ["pm1"], name: "PM1", unit: "µg/m³" },
   { keys: ["pm25", "pm2_5"], name: "PM2.5", unit: "µg/m³" },
   { keys: ["pm10"], name: "PM10", unit: "µg/m³" },
+  // MQ-family gas sensors. The numeric response is the published ppm estimate;
+  // the sensor is never assumed to be calibrated — that is per-channel config.
+  { keys: ["mq2"], name: "MQ-2 smoke / LPG", unit: "ppm" },
+  { keys: ["mq3"], name: "MQ-3 alcohol", unit: "ppm" },
+  { keys: ["mq4"], name: "MQ-4 methane", unit: "ppm" },
+  { keys: ["mq5"], name: "MQ-5 LPG / natural gas", unit: "ppm" },
+  { keys: ["mq6"], name: "MQ-6 LPG / butane", unit: "ppm" },
+  { keys: ["mq7"], name: "MQ-7 carbon monoxide", unit: "ppm" },
+  { keys: ["mq8"], name: "MQ-8 hydrogen", unit: "ppm" },
+  { keys: ["mq9"], name: "MQ-9 CO / flammable", unit: "ppm" },
+  { keys: ["mq135"], name: "MQ-135 air quality", unit: "ppm" },
 ];
 
 function parseChannels(src: Rec): PpmChannel[] | undefined {

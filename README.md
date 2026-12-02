@@ -235,11 +235,35 @@ roll,pitch,yaw,rssi,state,humidity,ppm,wind_speed,wind_direction
 
 ---
 
-## 6. PPM and wind specifics
+## 6. Air-quality sensors, wind, and derived wind
 
-**PPM** — the gas is never assumed. Configure sensor name, measurand text, unit, full scale and calibration
-(`displayed = raw × slope + offset`) in the PPM tab. Each channel reported in a packet gets independent
-history, min/max/average, sample count and a last-update timestamp.
+**One section, any air-quality sensor.** The PPM tab accepts particulates (PM1 / PM2.5 / PM10 in µg/m³), the
+MQ family (MQ-2 … MQ-9, MQ-135), CO₂/CO/NH₃/CH₄/VOC, and any channel id you invent. Send them as a flat named
+field, an object, an array, or the `ppm1…ppm4` slots:
+
+```json
+{"pm25": 18.4}
+{"ppm": {"mq2": 380, "mq135": 412}}
+{"ppmChannels": [{"id":"pm25","name":"PM2.5","value":18.4,"unit":"µg/m³"},{"id":"mq7","name":"MQ-7","value":22,"unit":"ppm"}]}
+```
+
+Each channel gets its own name, unit, history, min/max/average, sample count and last update. A PM sensor and
+an MQ sensor can run at the same time; the System tab lists whichever is actually reporting.
+
+**Calibration is per channel, identity by default.** `displayed = raw × slope + offset`. The global slope/offset
+in Sensor Config applies only to a packet's plain `ppm` number; named channels are calibrated individually and
+start at ×1 +0. That is deliberate: a gas slope must never rescale a particulate reading in µg/m³. PM sensors
+report their native mass concentration, and MQ sensors are non-linear (Rs/R0 → ppm is a power law), so a linear
+slope is only a local trim around the point you calibrated. CSV export always keeps the raw measured values.
+
+**Concentration by altitude.** The PPM tab has three views: **LIVE**, **ALT PROFILE** and **3D CLOUD**.
+The profile bins samples into ten equal bands between the pad and apogee (barometric AGL), reports
+`n / mean / median / min / max / σ` separately for ascent and descent, and colours the flight track by
+concentration. The 3D view places every sample at east / north / altitude on a fixed isometric projection
+with labelled axes; click a point for its altitude, reading and position. Nothing is interpolated — a region
+the vehicle never flew through stays empty, and a band with few samples shows a low `n` rather than a smooth curve.
+Sensor response lag, humidity cross-sensitivity and one-flight-line representativeness still apply: the views
+show measured structure, not a mapped volume.
 
 **Wind** — detection is capability-based:
 
@@ -252,6 +276,13 @@ history, min/max/average, sample count and a last-update timestamp.
 Direction is meteorological (the bearing the wind comes **from**). The circular mean is computed with vector
 averaging, not an arithmetic average of degrees.
 
+**Derived wind — descent drift.** Independent of any vane, the station fits the GPS descent fixes
+(≥4 satellites, first 5 s after apogee skipped) with least squares and reports the depth-averaged wind under
+the canopy: speed, the bearing it comes from, the bearing the vehicle drifted toward, total drift distance,
+descent duration and the number of fixes used. It needs at least 10 fixes over 8 s, is labelled **derived —
+not measured** everywhere it appears, and can be exported on its own as a small CSV. It is not surface wind and
+it is never merged into the measured anemometer figures.
+
 ---
 
 ## 7. Verification
@@ -260,7 +291,7 @@ averaging, not an arithmetic average of degrees.
 node scripts/verify-telemetry.mjs
 ```
 
-Bundles the real parser and recording modules with esbuild and asserts 17 behaviours: canonical frames,
+Bundles the real parser and recording modules with esbuild and asserts 19 behaviours: canonical frames,
 ESP32 shorthand, nested envelopes, `key=value` lines, rejection of invalid frames, optional humidity/PPM/wind
 channel capture (including camelCase JSON keys), mission-time derivation, CSV/JSON/JSONL import, phase inference, summary statistics, and a
 **live WebSocket round-trip through `bridge/ws-bridge.mjs`** parsed with the dashboard's own parser.
@@ -284,6 +315,10 @@ src/
   gcs/
     useTelemetryEngine.ts   single engine: physics sim, WebSocket, Web Serial, playback, alerts, health
     telemetryParse.ts       tolerant frame parser shared by every ingest path
+    packetBuffer.ts         1M bulk-trimmed live buffer
+    derivedWind.ts          descent-drift wind estimate (derived, never measured)
+    altitudeProfile.ts      concentration by altitude band
+    AirQualityProfile.tsx   altitude profile, coloured track, fixed-axis 3D cloud
     playback.ts             CSV/JSON/JSONL import, phase inference, mission summary
     simulation.ts           analytic fallback flight profile
     physicsEngine.ts        drag/atmosphere/drogue model + prediction

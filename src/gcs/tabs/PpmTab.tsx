@@ -10,6 +10,7 @@ import { FlaskConical, Gauge, SlidersHorizontal, Clock3, Radio, AlertCircle, Dro
 import { useTelemetry } from "@/gcs/TelemetryContext";
 import { Meter, Panel, Pill, Readout, Stat, TelemetryGraph, fmtNum, fmtUtc, fmtMissionTime, filterWindow, type GraphConfig } from "@/gcs/components";
 import type { TelemetryPacket } from "@/types/telemetry";
+import AirQualityProfile from "@/gcs/AirQualityProfile";
 
 export default function PpmTab() {
   const eng = useTelemetry();
@@ -18,30 +19,41 @@ export default function PpmTab() {
   const [windowSec, setWindowSec] = useState(300);
   const [selectedChannel, setSelectedChannel] = useState<string>("__primary");
   const [configOpen, setConfigOpen] = useState(false);
+  const [view, setView] = useState<"live" | "profile" | "3d">("live");
 
   const channels = eng.ppmStats;
   const primaryId = channels[0]?.id ?? cfg.sensorId;
   const active = channels.find((c) => c.id === selectedChannel) ?? channels[0];
 
+  // Global calibration belongs to the flat `ppm` field; each named channel is
+  // calibrated on its own and defaults to identity, so a gas slope cannot
+  // rescale a particulate reading in µg/m³.
   const cal = (v: number) => v * (Number.isFinite(cfg.slope) ? cfg.slope : 1) + (Number.isFinite(cfg.offset) ? cfg.offset : 0);
+  const calChannel = (id: string, v: number) => {
+    const entry = cfg.channelCal?.[id];
+    if (!entry) return v;
+    const slope = Number.isFinite(entry.slope) ? entry.slope : 1;
+    const offset = Number.isFinite(entry.offset) ? entry.offset : 0;
+    return v * slope + offset;
+  };
 
   const chartPackets = useMemo(() => {
     const id = selectedChannel === "__primary" ? primaryId : selectedChannel;
     return filterWindow(packets, windowSec).map((p) => {
-      const raw =
-        p.ppmChannels?.find((c) => c.id === id)?.value ??
-        (p.ppmChannels && p.ppmChannels.length > 0 ? undefined : id === cfg.sensorId || id === "ppm1" ? p.ppm : undefined) ??
-        p.ppm;
+      const channelRaw = p.ppmChannels?.find((c) => c.id === id)?.value;
+      const flatRaw = (p.ppmChannels?.length ?? 0) === 0 ? p.ppm : undefined;
+      const value =
+        channelRaw !== undefined ? calChannel(id, channelRaw) : flatRaw !== undefined ? cal(flatRaw) : null;
       return {
         missionTime: p.missionTime,
         timestamp: p.timestamp,
         packetId: p.packetId,
         state: p.state,
-        ppm: raw === undefined ? null : cal(raw),
+        ppm: value,
       } as unknown as TelemetryPacket;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [packets, windowSec, selectedChannel, primaryId, cfg.sensorId, cfg.slope, cfg.offset, eng.derivedKey]);
+  }, [packets, windowSec, selectedChannel, primaryId, cfg.sensorId, cfg.slope, cfg.offset, cfg.channelCal, eng.derivedKey]);
 
   const graph: GraphConfig = {
     title: `${active?.name ?? cfg.name} — concentration`,
@@ -57,6 +69,50 @@ export default function PpmTab() {
     setSettings({ ...settings, ppmConfig: { ...cfg, slope, offset } });
   };
 
+  const channelCal = (id: string) => cfg.channelCal?.[id] ?? { slope: 1, offset: 0 };
+  const setChannelCal = (id: string, patch: Partial<{ slope: number; offset: number }>) => {
+    const current = cfg.channelCal?.[id] ?? { slope: 1, offset: 0 };
+    setSettings({
+      ...settings,
+      ppmConfig: { ...cfg, channelCal: { ...(cfg.channelCal ?? {}), [id]: { ...current, ...patch } } },
+    });
+  };
+  const activeCal = active ? channelCal(active.id) : { slope: cfg.slope, offset: cfg.offset };
+
+  const viewToggle = (
+    <div className="flex items-center gap-1 rounded border border-white/10 bg-[#0b1428] p-0.5">
+      {(["live", "profile", "3d"] as const).map((v) => (
+        <button
+          key={v}
+          onClick={() => setView(v)}
+          className={`px-2.5 py-1 rounded text-[10px] font-bold tracking-widest uppercase ${view === v ? "bg-orange-400 text-[#1a0d02]" : "text-slate-400 hover:text-white"}`}
+        >
+          {v === "live" ? "LIVE" : v === "profile" ? "ALT PROFILE" : "3D CLOUD"}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (view !== "live") {
+    return (
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill tone="info" dot>{active?.name ?? cfg.name}</Pill>
+          <span className="text-[10px] tracking-widest text-slate-500">CONCENTRATION BY ALTITUDE</span>
+          <div className="ml-auto">{viewToggle}</div>
+        </div>
+        <AirQualityProfile
+          packets={packets}
+          channelId={active?.id ?? primaryId}
+          channelName={active?.name ?? cfg.name}
+          unit={active?.unit ?? cfg.unit}
+          revision={eng.derivedKey}
+          mode={view}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -66,7 +122,8 @@ export default function PpmTab() {
         <span className="text-[10px] tracking-widest text-slate-500">
           {active ? `${active.name} · ${active.unit} · ${active.samples.toLocaleString()} SAMPLES` : "Awaiting a ppm channel in telemetry"}
         </span>
-        <div className="ml-auto flex items-center gap-1 rounded border border-white/10 bg-[#0b1428] p-0.5">
+        <div className="ml-auto">{viewToggle}</div>
+        <div className="flex items-center gap-1 rounded border border-white/10 bg-[#0b1428] p-0.5">
           {([60, 300, 600, -1] as const).map((w) => (
             <button
               key={w}
@@ -122,14 +179,55 @@ export default function PpmTab() {
             ))}
             <div className="sm:col-span-2 lg:col-span-6 rounded border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
               <p className="text-[10px] leading-4 text-slate-400">
-                Calibration is applied to every displayed number, graph and statistic — the raw value in the packet and CSV export is untouched.
+                <span className="font-bold tracking-widest text-slate-300">FLAT ppm FIELD.</span> These two values apply only to a packet's plain
+                {" "}<span className="mono-num text-slate-300">ppm</span> number. Named channels are calibrated per channel below and default to
+                {" "}<span className="mono-num text-slate-300">×1 +0</span>, so a gas slope never rescales a particulate reading in µg/m³.
                 {cfg.slope !== 1 || cfg.offset !== 0 ? (
                   <button onClick={() => applyCalibration(1, 0)} className="ml-2 text-[10px] font-bold tracking-widest text-sky-300 hover:text-sky-200">
-                    RESET CALIBRATION
+                    RESET FLAT CALIBRATION
                   </button>
                 ) : null}
               </p>
             </div>
+            {channels.length > 0 && (
+              <div className="sm:col-span-2 lg:col-span-6 rounded border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+                <div className="text-[9px] font-bold tracking-[0.14em] text-slate-400">PER-CHANNEL CALIBRATION · DISPLAYED = RAW × SLOPE + OFFSET</div>
+                <div className="mt-1.5 space-y-1">
+                  {channels.map((c) => {
+                    const cc = channelCal(c.id);
+                    return (
+                      <div key={c.id} className="flex items-center gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-[10px] text-slate-300">
+                          {c.name} <span className="text-slate-600">{c.id} · {c.unit}</span>
+                        </span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={cc.slope}
+                          title="slope"
+                          onChange={(e) => setChannelCal(c.id, { slope: Number(e.target.value) })}
+                          className="w-16 rounded border border-white/10 bg-[#040a16] px-1.5 py-0.5 mono-num text-[10px] text-white focus:border-sky-400/50 focus:outline-none"
+                        />
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={cc.offset}
+                          title="offset"
+                          onChange={(e) => setChannelCal(c.id, { offset: Number(e.target.value) })}
+                          className="w-16 rounded border border-white/10 bg-[#040a16] px-1.5 py-0.5 mono-num text-[10px] text-white focus:border-sky-400/50 focus:outline-none"
+                        />
+                        <button
+                          onClick={() => setChannelCal(c.id, { slope: 1, offset: 0 })}
+                          className="rounded border border-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-400 hover:text-white"
+                        >
+                          ×1
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </Panel>
       )}
@@ -201,7 +299,7 @@ export default function PpmTab() {
               <Readout
                 rows={[
                   { k: "Measurand", v: cfg.gas || "unspecified", tone: "text-slate-300" },
-                  { k: "Calibration", v: `×${cfg.slope} ${cfg.offset >= 0 ? "+" : "−"} ${Math.abs(cfg.offset)}`, tone: "text-slate-300" },
+                  { k: "Calibration", v: `×${activeCal.slope} ${activeCal.offset >= 0 ? "+" : "−"} ${Math.abs(activeCal.offset)}`, tone: "text-slate-300" },
                   { k: "Sensor status", v: noSensor ? "NOT CONNECTED" : stale ? "STALE" : "ONLINE", tone: noSensor ? "text-slate-500" : stale ? "text-amber-300" : "text-emerald-300" },
                 ]}
               />
@@ -297,6 +395,15 @@ export default function PpmTab() {
             <p>
               <span className="font-bold tracking-widest text-slate-300">CALIBRATION IS DISPLAY-ONLY.</span> Slope/offset affect this screen and
               the mission summary. CSV export always contains the raw measured values, so calibration can be re-applied in post-processing.
+            </p>
+            <p>
+              <span className="font-bold tracking-widest text-slate-300">PM2.5 / PM10 ARE NATIVE.</span> A particulate sensor sends µg/m³ directly, so
+              its channel starts at ×1 +0 — nothing rescales it. Only add a slope if you are deliberately correcting the sensor.
+            </p>
+            <p>
+              <span className="font-bold tracking-widest text-slate-300">MQ SENSORS ARE NON-LINEAR.</span> The datasheet response is a power law
+              (Rs/R0 → ppm), so slope/offset is a local approximation around the point you calibrated. Publish the ppm value your firmware computed
+              and use the channel calibration only to trim it.
             </p>
             <p>
               <span className="font-bold tracking-widest text-slate-300">MULTI-SENSOR.</span> If the payload publishes several channels

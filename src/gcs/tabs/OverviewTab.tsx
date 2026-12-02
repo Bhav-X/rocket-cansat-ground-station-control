@@ -421,7 +421,7 @@ export default function OverviewTab() {
             <div className="px-3 py-2">
               <Readout
                 rows={[
-                  { k: "Gas / PPM", v: latest?.ppm !== undefined ? `${ppmStats[0]?.current.toFixed(0) ?? latest.ppm} ${settings.ppmConfig.unit}` : "NOT FITTED", tone: latest?.ppm !== undefined ? "text-orange-300" : "text-slate-500" },
+                  { k: ppmStats[0]?.name ?? "Air quality", v: ppmStats[0] ? `${ppmStats[0].current.toFixed(1)} ${ppmStats[0].unit}` : "NOT FITTED", tone: ppmStats[0] ? "text-orange-300" : "text-slate-500" },
                   { k: "Wind direction", v: windStats.available ? `${windStats.direction.toFixed(0)}° ${windStats.cardinal}` : "NOT FITTED", tone: windStats.available ? "text-cyan-300" : "text-slate-500" },
                   { k: "Wind speed", v: windStats.speedAvailable ? `${windStats.speed?.toFixed(1)} m/s` : "NOT FITTED", tone: windStats.speedAvailable ? "text-violet-300" : "text-slate-500" },
                   { k: "Humidity", v: latest?.humidity !== undefined ? `${latest.humidity.toFixed(1)} %RH` : "NOT FITTED", tone: latest?.humidity !== undefined ? "text-cyan-300" : "text-slate-500" },

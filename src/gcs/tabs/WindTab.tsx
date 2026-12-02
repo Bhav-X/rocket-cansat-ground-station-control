@@ -15,6 +15,7 @@ import {
 import { cardinal } from "@/gcs/telemetryParse";
 import { WIND_DIRECTION_GRAPH, WIND_SPEED_GRAPH } from "@/gcs/graphConfigs";
 import { maxOf, minOf } from "@/gcs/packetBuffer";
+import { exportWindSummaryCsv } from "@/gcs/exportWindSummary";
 
 type WindView = "compass" | "history" | "rose" | "statistics";
 
@@ -135,6 +136,7 @@ export default function WindTab() {
 
   const speedAvailable = windStats.speedAvailable;
   const available = windStats.available;
+  const derived = eng.sessionSummary?.descentWind ?? null;
 
   const directionChart: GraphConfig = WIND_DIRECTION_GRAPH;
   const speedChart: GraphConfig = WIND_SPEED_GRAPH;
@@ -196,6 +198,56 @@ export default function WindTab() {
           ))}
         </div>
       </div>
+
+      <Panel
+        title="Derived Wind — Descent Drift"
+        icon={Wind}
+        dense
+        right={
+          <div className="flex items-center gap-1.5">
+            <Pill tone="neutral">DERIVED — NOT MEASURED</Pill>
+            {derived && (
+              <button
+                onClick={() =>
+                  exportWindSummaryCsv(
+                    derived,
+                    settings.missionName,
+                    eng.playback ? "recorded playback" : eng.isSim ? "simulation" : "live telemetry",
+                  )
+                }
+                className="flex h-6 items-center gap-1 rounded border border-white/10 bg-white/5 px-2 text-[9px] font-bold tracking-widest text-slate-300 hover:bg-white/10"
+              >
+                <ArrowDownToLine className="h-3 w-3" /> CSV
+              </button>
+            )}
+          </div>
+        }
+      >
+        <div className="p-3">
+          {derived ? (
+            <>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <Stat label="Wind from" value={derived.fromDirection.toFixed(0)} unit="°" size="sm" tone="info" sub={cardinal(derived.fromDirection)} />
+                <Stat label="Drift toward" value={derived.driftDirection.toFixed(0)} unit="°" size="sm" />
+                <Stat label="Mean speed" value={derived.speed.toFixed(2)} unit="m/s" size="sm" tone="info" />
+                <Stat label="Drift" value={derived.driftM.toFixed(0)} unit="m" size="sm" />
+                <Stat label="Descent" value={derived.durationSec.toFixed(0)} unit="s" size="sm" tone="muted" />
+                <Stat label="Fixes" value={derived.fixes} size="sm" tone="muted" />
+              </div>
+              <p className="mt-2 text-[10px] leading-4 text-slate-500">
+                Least-squares fit of the GPS descent fixes (≥4 satellites, first 5 s after apogee skipped). This is the depth-averaged wind
+                under the canopy, not a vane reading — the two answer different questions. Direction is the bearing the wind comes <em>from</em>:
+                drifting toward {derived.driftDirection.toFixed(0)}° implies wind from {derived.fromDirection.toFixed(0)}°.
+              </p>
+            </>
+          ) : (
+            <p className="text-[11px] leading-5 text-slate-500">
+              Needs a completed descent: at least 10 GPS fixes with 4+ satellites spanning 8 s or more between apogee and landing. Nothing is ever
+              estimated from the vehicle's yaw.
+            </p>
+          )}
+        </div>
+      </Panel>
 
       {!available && (
         <Panel title="Wind Sensor Not Connected" icon={Info}>

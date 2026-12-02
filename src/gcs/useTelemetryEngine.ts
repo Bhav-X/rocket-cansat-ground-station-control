@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS: GcsSettings = {
     slope: 1,
     offset: 0,
     maxValue: 1000,
+    channelCal: {},
   },
   windConfig: {
     hasSpeed: false,
@@ -68,7 +69,11 @@ function loadSettings(): GcsSettings {
       return {
         ...DEFAULT_SETTINGS,
         ...parsed,
-        ppmConfig: { ...DEFAULT_SETTINGS.ppmConfig, ...(parsed.ppmConfig ?? {}) },
+        ppmConfig: {
+          ...DEFAULT_SETTINGS.ppmConfig,
+          ...(parsed.ppmConfig ?? {}),
+          channelCal: { ...(parsed.ppmConfig?.channelCal ?? {}) },
+        },
         windConfig: { ...DEFAULT_SETTINGS.windConfig, ...(parsed.windConfig ?? {}) },
       };
     }
@@ -868,6 +873,15 @@ export function useTelemetryEngine() {
     const tempPresent = has((p) => p.temperature !== 0);
     const humPresent = has((p) => p.humidity !== undefined);
 
+    // Report the channel that is actually fitted: a PM2.5 payload must not be
+    // labelled in ppm, and an MQ-2 must not be labelled "PPM GAS SENSOR".
+    const primaryChannel = p?.ppmChannels?.[0];
+    const ppmDetail = !ppmPresent
+      ? "NOT FITTED"
+      : primaryChannel
+        ? `${primaryChannel.name || primaryChannel.id} ${primaryChannel.value.toFixed(primaryChannel.unit === "ppm" ? 0 : 1)} ${primaryChannel.unit}`
+        : `${p?.ppm?.toFixed(0) ?? "—"} ${settings.ppmConfig.unit}`;
+
     return [
       { id: "imu", label: "IMU / ATTITUDE", state: stateFor(imuPresent), detail: `${imuPresent ? "ACCEL + GYRO" : "NO DATA"}`, source },
       { id: "baro", label: "BAROMETER", state: stateFor(baroPresent), detail: baroPresent ? `${p?.pressure.toFixed(1)} kPa` : "NO DATA", source },
@@ -876,7 +890,7 @@ export function useTelemetryEngine() {
       { id: "radio", label: "RADIO TELEMETRY", state: stateFor(radioPresent, (p?.rssi ?? -50) < -80), detail: radioPresent ? `${p?.rssi.toFixed(0)} dBm` : "NO DATA", source },
       { id: "env", label: "TEMPERATURE", state: stateFor(tempPresent), detail: tempPresent ? `${p?.temperature.toFixed(1)} °C` : "NO DATA", source },
       { id: "humidity", label: "HUMIDITY", state: stateFor(humPresent), detail: humPresent ? `${p?.humidity?.toFixed(1)} % RH` : "NOT FITTED", source },
-      { id: "ppm", label: "PPM GAS SENSOR", state: stateFor(ppmPresent), detail: ppmPresent ? `${p?.ppm?.toFixed(0) ?? "—"} ${settings.ppmConfig.unit}` : "NOT FITTED", source },
+      { id: "ppm", label: "AIR-QUALITY SENSOR", state: stateFor(ppmPresent), detail: ppmDetail, source },
       { id: "wind", label: "WIND SENSOR", state: stateFor(windPresent), detail: windPresent ? `DIR ${Math.round(p?.windDirection ?? 0)}°` : "NOT FITTED", source },
       { id: "wind-speed", label: "ANEMOMETER", state: stateFor(windSpeedPresent), detail: windSpeedPresent ? `${p?.windSpeed?.toFixed(1)} m/s` : "NOT FITTED", source },
     ];
@@ -884,14 +898,24 @@ export function useTelemetryEngine() {
 
   const ppmStats: PpmStats[] = useMemo(() => {
     const cfg = settings.ppmConfig;
+    // The global slope/offset belongs to the configured single sensor (the flat
+    // `ppm` field). Each channel carries its own calibration and defaults to
+    // identity, so a gas slope can never rescale µg/m³ particulate readings.
     const cal = (v: number) => v * (Number.isFinite(cfg.slope) ? cfg.slope : 1) + (Number.isFinite(cfg.offset) ? cfg.offset : 0);
+    const calChannel = (id: string, v: number) => {
+      const entry = cfg.channelCal?.[id];
+      if (!entry) return v;
+      const slope = Number.isFinite(entry.slope) ? entry.slope : 1;
+      const offset = Number.isFinite(entry.offset) ? entry.offset : 0;
+      return v * slope + offset;
+    };
     const byId = new Map<string, { name: string; unit: string; values: number[]; updatedAt: number }>();
 
     for (const p of packets) {
       const channels = p.ppmChannels ?? [];
       for (const c of channels) {
         const entry = byId.get(c.id) ?? { name: c.name || c.id, unit: c.unit || cfg.unit, values: [], updatedAt: p.timestamp };
-        entry.values.push(cal(c.value));
+        entry.values.push(calChannel(c.id, c.value));
         entry.updatedAt = p.timestamp;
         byId.set(c.id, entry);
       }
