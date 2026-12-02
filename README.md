@@ -315,7 +315,7 @@ src/
   gcs/
     useTelemetryEngine.ts   single engine: physics sim, WebSocket, Web Serial, playback, alerts, health
     telemetryParse.ts       tolerant frame parser shared by every ingest path
-    packetBuffer.ts         1M bulk-trimmed live buffer
+    packetBuffer.ts         100k bulk-trimmed live buffer
     derivedWind.ts          descent-drift wind estimate (derived, never measured)
     altitudeProfile.ts      concentration by altitude band
     AirQualityProfile.tsx   altitude profile, coloured track, fixed-axis 3D cloud

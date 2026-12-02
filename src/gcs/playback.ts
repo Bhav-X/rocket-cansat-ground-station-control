@@ -12,6 +12,7 @@
 import type { MissionSummary, MissionState, TelemetryPacket } from "@/types/telemetry";
 import { inferState, normaliseState, parseLivePacket, splitCsvLine } from "./telemetryParse";
 import { estimateDescentWind } from "./derivedWind";
+import { PACKET_BUFFER_CAPACITY } from "./packetBuffer";
 
 export interface Recording {
   name: string;
@@ -23,7 +24,9 @@ export interface Recording {
 
 export class RecordingError extends Error {}
 
-const MAX_PACKETS = 50_000;
+// A recording is played back through the same history ceiling as live data, so
+// an exported 100k flight re-imports whole instead of being cut in half.
+const MAX_PACKETS = PACKET_BUFFER_CAPACITY;
 
 /** Normalised header → canonical field name. */
 const HEADER_MAP: Record<string, string> = {

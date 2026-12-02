@@ -233,7 +233,7 @@ export default function Landing() {
                   {[
                     { k: "Live Instruments", v: "8 primary", sub: "High-density readout" },
                     { k: "Graph Panels", v: "8 charts", sub: "Selectable time windows" },
-                    { k: "Packet History", v: "1M buffer", sub: "Logged and exportable" },
+                    { k: "Packet History", v: "100k buffer", sub: "Logged and exportable" },
                   ].map((s) => (
                     <div key={s.k} className="gcs-panel rounded-xl px-3.5 py-3">
                       <div className="text-[10px] tracking-[0.14em] font-semibold text-slate-500">{s.k.toUpperCase()}</div>
