@@ -334,17 +334,20 @@ bridge/ws-bridge.mjs        dependency-free stdin → WebSocket bridge (+ /healt
 scripts/verify-telemetry.mjs
 ```
 
-**Performance:** packet history is capped at 1,000,000 packets and trimmed in 100k chunks, so ingestion stays
-O(1) instead of copying the buffer per packet; once the buffer passes 50k entries the whole-buffer folds
-(phases, summary, PPM/wind aggregates) are paced to 1 Hz instead of per frame; charts stride-sample to ≤700
-points and the ground track strides to ≤4,000 fixes before projecting; the packet table shows the newest 500.
+**Performance:** packet history is capped at 100,000 packets and trimmed to 90,000 in a single 10k copy, so
+ingestion stays O(1) instead of copying the buffer per packet, and the worst-case whole-buffer fold stays small.
+At 200 Hz the ceiling is 8.3 minutes of flight, at 50 Hz 33 minutes, at 10 Hz 2.8 hours — enough for a
+one- or two-stage flight, and for a third stage at typical radio rates. Once the buffer passes 50k entries the
+whole-buffer folds (phases, summary, PPM/wind aggregates) are paced to 1 Hz instead of per frame; charts
+stride-sample to ≤700 points and the ground track strides to ≤4,000 fixes before projecting; the packet table
+shows the newest 500.
 Playback slices the recording at the playhead, and the graph workspace filters by mission time (so playback
 windows behave correctly rather than relying on wall-clock timestamps).
 
-**Memory:** a full buffer is roughly 400 MB of heap (about 440 bytes per packet, measured on V8), so treat the
-1M ceiling as a desktop-class setting — at 10 Hz it is 27.8 hours, at 200 Hz it is 83 minutes. Raise the ceiling
-or lower it in [`src/gcs/packetBuffer.ts`](src/gcs/packetBuffer.ts) if your machine or flight length needs different
-numbers.
+**Memory:** a full buffer is roughly 45 MB of heap (about 440 bytes per packet, measured on V8), so it fits a
+laptop or tablet browser without the garbage-collection pauses a 1M buffer caused. Raise the ceiling or lower it
+in [`src/gcs/packetBuffer.ts`](src/gcs/packetBuffer.ts) if your flight length or link rate needs different
+numbers; if you raise it, keep the trim chunk proportional (a tenth of the ceiling) and re-check the fold timings.
 
 **Target display:** 1920×1080 primary, 1440-wide laptops supported, mobile usable with a scrolling tab bar.
 Presentation mode is tuned for a projector at 1080p.

@@ -51,7 +51,7 @@ const features = [
   {
     icon: Database,
     title: "Packet Log and CSV Export",
-    desc: "Every packet timestamped and buffered (up to 1,000,000) with full-column logging and one-click CSV export for post-flight analysis.",
+    desc: "Every packet timestamped and buffered (up to 100,000) with full-column logging and one-click CSV export for post-flight analysis.",
   },
   {
     icon: Radio,

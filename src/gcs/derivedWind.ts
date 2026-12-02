@@ -24,6 +24,15 @@ const MIN_SECONDS = 8;
 const SETTLE_SECONDS = 5;
 const MIN_SPEED = 0.05; // m/s — below this the drift is noise
 
+/**
+ * Cap on fixes fed to the least-squares fit.
+ *
+ * A straight line through 2,000 evenly spaced fixes is indistinguishable from
+ * one through 100,000, but the fold runs once a second on the whole buffer, so
+ * decimating keeps it cheap enough not to stutter the GUI.
+ */
+const MAX_FIT_FIXES = 2_000;
+
 export const EMPTY_DESCENT_WIND: DescentWindEstimate = {
   available: false,
   fromDirection: 0,
@@ -56,6 +65,24 @@ export function estimateDescentWind(packets: TelemetryPacket[]): DescentWindEsti
   }
 
   const settleAfter = packets[apogeeIdx].missionTime + SETTLE_SECONDS;
+
+  // Count usable fixes first so the fit can be evenly decimated. The count is
+  // what the UI reports; only MAX_FIT_FIXES of them enter the least-squares sum.
+  let usable = 0;
+  for (let i = apogeeIdx; i < packets.length; i++) {
+    const p = packets[i];
+    if (p.missionTime < settleAfter) continue;
+    if (!p.latitude || !p.longitude) continue;
+    if ((p.gpsSatellites ?? 0) < 4) continue;
+    usable++;
+  }
+
+  const n = usable;
+  if (n < MIN_FIXES) {
+    return { ...EMPTY_DESCENT_WIND, fixes: n, reason: `only ${n} usable descent fixes (need ${MIN_FIXES})` };
+  }
+
+  const stride = Math.max(1, Math.ceil(n / MAX_FIT_FIXES));
   const times: number[] = [];
   const lats: number[] = [];
   const lons: number[] = [];
@@ -64,12 +91,17 @@ export function estimateDescentWind(packets: TelemetryPacket[]): DescentWindEsti
   let firstLon = 0;
   let lastLat = 0;
   let lastLon = 0;
+  let seen = 0;
 
   for (let i = apogeeIdx; i < packets.length; i++) {
     const p = packets[i];
     if (p.missionTime < settleAfter) continue;
     if (!p.latitude || !p.longitude) continue;
     if ((p.gpsSatellites ?? 0) < 4) continue;
+    // Always keep the first and the final fix so drift distance spans the descent.
+    const include = seen % stride === 0 || seen === n - 1;
+    seen++;
+    if (!include) continue;
     if (times.length === 0) {
       firstLat = p.latitude;
       firstLon = p.longitude;
@@ -81,12 +113,8 @@ export function estimateDescentWind(packets: TelemetryPacket[]): DescentWindEsti
     lons.push(p.longitude);
   }
 
-  const n = times.length;
-  if (n < MIN_FIXES) {
-    return { ...EMPTY_DESCENT_WIND, fixes: n, reason: `only ${n} usable descent fixes (need ${MIN_FIXES})` };
-  }
-
-  const durationSec = times[n - 1] - times[0];
+  const m = times.length;
+  const durationSec = times[m - 1] - times[0];
   if (durationSec < MIN_SECONDS) {
     return {
       ...EMPTY_DESCENT_WIND,
@@ -103,7 +131,7 @@ export function estimateDescentWind(packets: TelemetryPacket[]): DescentWindEsti
   let sxx = 0;
   let sxLat = 0;
   let sxLon = 0;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < m; i++) {
     const dt = times[i] - meanT;
     sxx += dt * dt;
     sxLat += dt * (lats[i] - meanLat);

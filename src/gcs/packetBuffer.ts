@@ -3,19 +3,22 @@ import type { TelemetryPacket } from "@/types/telemetry";
 /**
  * Ceiling on live telemetry history held in memory.
  *
- * 1,000,000 packets at 10 Hz is 27.8 hours of telemetry; at 200 Hz (5 ms) it is
- * 83 minutes. The ceiling is about memory, not time: measured on V8, one packet
- * costs roughly 440 bytes, so a full buffer is on the order of 400+ MB and wants
- * a desktop-class browser.
+ * 100,000 packets is 8.3 minutes at 200 Hz, 33 minutes at 50 Hz and 2.8 hours at
+ * 10 Hz — comfortably more than a two-stage flight, with headroom for a third
+ * stage at lower sample rates. The ceiling exists to bound work, not just memory:
+ * every whole-buffer fold (summary, phases, wind, PPM) walks the buffer, so a
+ * 100k buffer keeps those folds inside a frame where 1M did not. A full buffer is
+ * roughly 45 MB (about 440 bytes per packet on V8).
  */
-export const PACKET_BUFFER_CAPACITY = 1_000_000;
+export const PACKET_BUFFER_CAPACITY = 100_000;
 
 /**
  * How many oldest packets are dropped in one go once the ceiling is crossed.
- * Trimming in a chunk keeps the amortised cost near zero: a full copy happens
- * once per 100k packets instead of once per packet.
+ * Trimming in a small chunk keeps the amortised cost near zero: one copy per 10k
+ * packets instead of one per packet. The chunk must stay well below the ceiling —
+ * trimming by the whole ceiling would leave an empty buffer.
  */
-export const PACKET_BUFFER_TRIM_CHUNK = 100_000;
+export const PACKET_BUFFER_TRIM_CHUNK = 10_000;
 
 /**
  * Append a packet, copying only when the ceiling is crossed.
