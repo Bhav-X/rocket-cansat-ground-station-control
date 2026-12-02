@@ -7,6 +7,16 @@ the same screens as a live one.
 Everything runs in the browser. There is no backend to deploy and no database requirement — the station
 speaks WebSocket, Web Serial, and CSV/JSON recordings.
 
+## Live site
+
+No install needed — open it and it boots into labelled simulation:
+
+- **GitHub Pages:** https://bhav-x.github.io/rocket-cansat-ground-station-control/gcs
+- **Mirror:** https://cansat-mission-control-ha5nkt.freebuff.site/gcs
+
+Both are the same static build. To try the black-box player without hardware, load
+[`artifacts/blackbox-clock.csv`](artifacts/blackbox-clock.csv) in the Playback tab.
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173

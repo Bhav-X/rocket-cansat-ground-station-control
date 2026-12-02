@@ -74,7 +74,7 @@ createRoot(document.getElementById("root")!).render(
       <ToolbarErrorBoundary><VlyToolbar /></ToolbarErrorBoundary>
       <ConvexAuthProvider client={convex}>
         <TelemetryProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <RouteSyncer />
             <Suspense fallback={<RouteLoading />}>
               <Routes>
