@@ -9,12 +9,12 @@ speaks WebSocket, Web Serial, and CSV/JSON recordings.
 
 ## Live site
 
-No install needed — open it and it boots into labelled simulation:
+Hosted on GitHub Pages — open it and it boots into labelled simulation, no install needed:
 
-- **GitHub Pages:** https://bhav-x.github.io/rocket-cansat-ground-station-control/gcs/
-- **Mirror:** https://cansat-mission-control-ha5nkt.freebuff.site/gcs
+**https://bhav-x.github.io/rocket-cansat-ground-station-control/gcs/**
 
-Both are the same static build. To try the black-box player without hardware, load
+The site is a static build of this repository, published to the `gh-pages` branch. To try the
+black-box player without hardware, load
 [`artifacts/blackbox-clock.csv`](artifacts/blackbox-clock.csv) in the Playback tab.
 
 ```bash
