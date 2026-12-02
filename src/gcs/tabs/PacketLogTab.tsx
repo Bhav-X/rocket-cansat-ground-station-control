@@ -23,7 +23,7 @@ export default function PacketLogTab() {
         p.altitude.toFixed(0).includes(q) ||
         String(p.rssi).includes(q),
     );
-  }, [visiblePackets, searchQuery]);
+  }, [visiblePackets, searchQuery, eng.derivedKey]);
 
   // Packet arrival rate over the last 30 s. Recordings with only mission time
   // have no meaningful wall-clock stamps, so the replay clock is used instead.
@@ -32,14 +32,17 @@ export default function PacketLogTab() {
     const axis = (p: (typeof packets)[number]) => (playback ? p.missionTime * 1000 : p.timestamp);
     const last = axis(packets[packets.length - 1]);
     const buckets = new Array(30).fill(0);
-    for (const p of packets) {
-      const age = (last - axis(p)) / 1000;
-      if (age < 0 || age > 30) continue;
+    // Walk backwards: the buffer is time-ordered, so the 30 s window is a short
+    // scan even when history holds a million packets.
+    for (let i = packets.length - 1; i >= 0; i--) {
+      const age = (last - axis(packets[i])) / 1000;
+      if (age > 30) break;
+      if (age < 0) continue;
       const idx = 29 - Math.floor(age);
       if (idx >= 0 && idx < 30) buckets[idx]++;
     }
     return buckets;
-  }, [packets, playback]);
+  }, [packets, playback, eng.derivedKey]);
 
   // Link counters belong to the live radio, not to a replayed file.
   const received = playback ? packets.length : packetStats.received;
@@ -83,7 +86,7 @@ export default function PacketLogTab() {
         <Panel className="col-span-12 lg:col-span-4" title="Protocol Diagnostics" icon={Binary} dense>
           <div className="grid grid-cols-2 gap-2 p-2.5">
             <Stat label="Bytes in" value={playback ? "—" : (packetStats.bytesIn / 1024).toFixed(1)} unit="kB" size="sm" tone={playback ? "muted" : "default"} />
-            <Stat label="Buffer" value={packets.length.toLocaleString()} unit="/ 20k" size="sm" />
+            <Stat label="Buffer" value={packets.length.toLocaleString()} unit={`/ ${(eng.bufferCapacity / 1000).toLocaleString()}k`} size="sm" />
             <Stat label="Frame size" value={playback || packetStats.valid === 0 ? "—" : (packetStats.bytesIn / Math.max(1, packetStats.valid)).toFixed(0)} unit="B" size="sm" tone="muted" />
             <Stat label="Last packet" value={playback ? "REC" : eng.timeSinceLastPacket === Infinity ? "—" : `${eng.timeSinceLastPacket.toFixed(1)}s`} size="sm" tone={stale ? "warn" : "default"} />
           </div>

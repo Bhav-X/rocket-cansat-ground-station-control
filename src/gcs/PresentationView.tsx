@@ -179,7 +179,7 @@ export default function PresentationView({ onExit }: { onExit: () => void }) {
                 <span className="flex items-center gap-1.5 text-[9px] font-bold tracking-[0.2em] text-slate-500"><Camera className="h-3 w-3" /> GROUND TRACK</span>
                 <StateBadge state={phase} />
               </div>
-              <GroundTrack packets={packets} launch={{ latitude: eng.flightPlan.launch.latitude, longitude: eng.flightPlan.launch.longitude }} height={214} showAltitudeScale={false} />
+              <GroundTrack packets={packets} revision={eng.derivedKey} launch={{ latitude: eng.flightPlan.launch.latitude, longitude: eng.flightPlan.launch.longitude }} height={214} showAltitudeScale={false} />
             </div>
           </div>
         </div>

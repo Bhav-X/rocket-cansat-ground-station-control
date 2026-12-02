@@ -29,6 +29,8 @@ interface Props {
   isSim: boolean;
   /** True while a black-box recording is driving the station. */
   recorded?: boolean;
+  /** Changes as the packet buffer grows; its array identity may not. */
+  revision?: number;
 }
 
 function statusMeta(status: PredictionState["status"]) {
@@ -61,7 +63,7 @@ function PredictionTooltip({ active, payload }: any) {
   );
 }
 
-export default function PredictionTab({ prediction, flightPlan, packets, latest, stale, isSim, recorded = false }: Props) {
+export default function PredictionTab({ prediction, flightPlan, packets, latest, stale, isSim, recorded = false, revision }: Props) {
   const meta = recorded
     ? { label: "FLIGHT-PLAN FORECAST — RECORDED REPLAY", color: "bg-violet-500/15 border-violet-400/30 text-violet-200", dot: "bg-violet-400" }
     : statusMeta(prediction.status);
@@ -89,15 +91,20 @@ export default function PredictionTab({ prediction, flightPlan, packets, latest,
     // Sample predicted to avoid too many points in chart (every 0.5s is fine, but limit)
     const pred = prediction.predicted;
     if (pred.length === 0 && packets.length === 0) return [];
+    // Chart input is strided first: the chart draws ~600 points, so walking a
+    // million-packet buffer here would cost a second for no extra detail.
+    const actualStride = Math.max(1, Math.ceil(packets.length / 4000));
+    const actual =
+      actualStride === 1 ? packets : packets.filter((_, i) => i % actualStride === 0 || i === packets.length - 1);
     // Build map by missionTime rounded to 0.1s
     const actualByTime = new Map<number, TelemetryPacket>();
-    for (const p of packets) {
+    for (const p of actual) {
       const k = Math.round(p.missionTime * 10) / 10;
       actualByTime.set(k, p);
     }
     // Unified timeline sorted
     const times = new Set<number>();
-    for (const p of packets) times.add(Math.round(p.missionTime * 10) / 10);
+    for (const p of actual) times.add(Math.round(p.missionTime * 10) / 10);
     for (const p of pred) times.add(Math.round(p.missionTime * 10) / 10);
     const sorted = [...times].sort((a, b) => a - b);
     // Avoid huge array: cap ~600 points by sampling
@@ -117,7 +124,8 @@ export default function PredictionTab({ prediction, flightPlan, packets, latest,
       });
     }
     return out;
-  }, [packets, prediction.predicted]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packets, prediction.predicted, revision]);
 
   const hasActual = packets.length > 0;
   const hasPred = prediction.predicted.length > 0;
@@ -125,10 +133,12 @@ export default function PredictionTab({ prediction, flightPlan, packets, latest,
   // Error at apogee if both exist
   const apogeeError = useMemo(() => {
     if (!stats || packets.length < 2) return null;
-    const actualApogee = Math.max(...packets.map(p => p.altitude));
+    let actualApogee = 0;
+    for (const p of packets) if (p.altitude > actualApogee) actualApogee = p.altitude;
     const predApogee = stats.apogee.altitude;
     return actualApogee - predApogee;
-  }, [stats, packets]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, packets, revision]);
 
   return (
     <div className="space-y-3">
@@ -245,7 +255,7 @@ export default function PredictionTab({ prediction, flightPlan, packets, latest,
             <span className={`font-bold ${Math.abs(apogeeError) < 15 ? "text-emerald-300" : Math.abs(apogeeError) < 40 ? "text-amber-300" : "text-[#ff3d57]"}`}>
               {apogeeError > 0 ? "+" : ""}{apogeeError.toFixed(1)} m
             </span>
-            <span className="text-zinc-600"> • Actual {Math.max(...packets.map(p => p.altitude)).toFixed(1)} m vs Pred {stats!.apogee.altitude.toFixed(1)} m</span>
+            <span className="text-zinc-600"> • Actual {(stats!.apogee.altitude + apogeeError).toFixed(1)} m vs Pred {stats!.apogee.altitude.toFixed(1)} m</span>
           </span>
         </div>
       )}

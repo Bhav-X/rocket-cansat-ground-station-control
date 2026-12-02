@@ -337,7 +337,7 @@ export default function OverviewTab() {
                   { k: "Duplicates", v: eng.packetStats.duplicates.toLocaleString() },
                   { k: "Missing ids", v: eng.packetStats.gapLost.toLocaleString() },
                   { k: "Interval / jitter", v: `${eng.packetStats.lastIntervalMs.toFixed(0)} / ${eng.packetStats.jitterMs.toFixed(0)} ms` },
-                  { k: "Buffer", v: `${Math.round((eng.packets.length / 20000) * 100)}% · ${eng.packets.length.toLocaleString()}` },
+                  { k: "Buffer", v: `${Math.round((eng.packets.length / eng.bufferCapacity) * 100)}% · ${eng.packets.length.toLocaleString()}` },
                 ]}
               />
             </div>
@@ -351,6 +351,7 @@ export default function OverviewTab() {
           right={<Pill tone={gpsOk ? "ok" : "warn"} dot>{gpsOk ? "GNSS LOCKED" : "NO FIX"}</Pill>}>
           <GroundTrack
             packets={packets}
+            revision={eng.derivedKey}
             prediction={eng.prediction.predicted}
             launch={{ latitude: eng.flightPlan.launch.latitude, longitude: eng.flightPlan.launch.longitude }}
             height={196}

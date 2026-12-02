@@ -11,6 +11,8 @@ import { Pill } from "./components";
 
 interface Props {
   packets: TelemetryPacket[];
+  /** Changes whenever the buffer gains packets; the array identity may not. */
+  revision?: number;
   prediction?: PredictedPoint[];
   launch?: { latitude: number; longitude: number };
   height?: number;
@@ -34,21 +36,38 @@ function fmtDistance(m: number) {
   return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(0)} m`;
 }
 
-export default function GroundTrack({ packets, prediction, launch, height = 200, className = "", showAltitudeScale = true }: Props) {
+export default function GroundTrack({ packets, revision, prediction, launch, height = 200, className = "", showAltitudeScale = true }: Props) {
   const geom = useMemo(() => {
-    const fixes = packets.filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.latitude !== 0 || p.longitude !== 0));
+    // Stride before measuring: a 1M-packet buffer would otherwise build
+    // million-entry arrays and overflow Math.min/max on the spread.
+    const bboxStride = Math.max(1, Math.ceil(packets.length / 4000));
+    const sampled =
+      bboxStride === 1 ? packets : packets.filter((_, i) => i % bboxStride === 0 || i === packets.length - 1);
+    const fixes = sampled.filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.latitude !== 0 || p.longitude !== 0));
     const pred = (prediction ?? []).filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
     const lat0 = launch?.latitude ?? fixes[0]?.latitude ?? 0;
     const lon0 = launch?.longitude ?? fixes[0]?.longitude ?? 0;
 
-    const lats = [...fixes.map((p) => p.latitude), ...pred.map((p) => p.latitude), lat0].filter(Number.isFinite);
-    const lons = [...fixes.map((p) => p.longitude), ...pred.map((p) => p.longitude), lon0].filter(Number.isFinite);
-    if (lats.length === 0) return null;
-
-    let minLat = Math.min(...lats);
-    let maxLat = Math.max(...lats);
-    let minLon = Math.min(...lons);
-    let maxLon = Math.max(...lons);
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    for (const p of [...fixes, ...pred]) {
+      if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) continue;
+      if (p.latitude < minLat) minLat = p.latitude;
+      if (p.latitude > maxLat) maxLat = p.latitude;
+      if (p.longitude < minLon) minLon = p.longitude;
+      if (p.longitude > maxLon) maxLon = p.longitude;
+    }
+    if (!Number.isFinite(minLat) || !Number.isFinite(minLon)) return null;
+    if (Number.isFinite(lat0)) {
+      minLat = Math.min(minLat, lat0);
+      maxLat = Math.max(maxLat, lat0);
+    }
+    if (Number.isFinite(lon0)) {
+      minLon = Math.min(minLon, lon0);
+      maxLon = Math.max(maxLon, lon0);
+    }
     const spanLat = Math.max(maxLat - minLat, 1e-5);
     const spanLon = Math.max(maxLon - minLon, 1e-5);
     // Keep at least ~30 m of span so a stationary vehicle looks stationary, not zoomed noise.
@@ -114,7 +133,7 @@ export default function GroundTrack({ packets, prediction, launch, height = 200,
     }
 
     return { segments, current, start, gs, predPath, meterSpan, distance, fixes: fixes.length, project, last: fixes[fixes.length - 1] };
-  }, [packets, prediction, launch]);
+  }, [packets, revision, prediction, launch]);
 
   return (
     <div className={`relative overflow-hidden bg-[#040a16] ${className}`} style={{ minHeight: height }}>

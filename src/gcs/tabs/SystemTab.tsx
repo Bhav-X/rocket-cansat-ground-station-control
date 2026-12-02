@@ -172,10 +172,10 @@ export default function SystemTab() {
             <div className="mt-2.5">
               <div className="flex items-center justify-between text-[9px] font-semibold tracking-widest text-slate-500">
                 <span>HISTORY BUFFER</span>
-                <span className="mono-num">{eng.packets.length.toLocaleString()} / 20,000</span>
+                <span className="mono-num">{eng.packets.length.toLocaleString()} / {eng.bufferCapacity.toLocaleString()}</span>
               </div>
               <div className="mt-1 h-2 overflow-hidden rounded-full border border-white/5 bg-zinc-800">
-                <div className="h-full bg-gradient-to-r from-sky-400 to-emerald-400" style={{ width: `${Math.min(100, (eng.packets.length / 20000) * 100)}%` }} />
+                <div className="h-full bg-gradient-to-r from-sky-400 to-emerald-400" style={{ width: `${Math.min(100, (eng.packets.length / eng.bufferCapacity) * 100)}%` }} />
               </div>
             </div>
             <div className="mt-2.5">

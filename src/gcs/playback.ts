@@ -323,30 +323,70 @@ export function parseJsonRecording(text: string): { packets: TelemetryPacket[]; 
 
 export function summarise(packets: TelemetryPacket[], name: string, source: MissionSummary["source"]): MissionSummary {
   const n = packets.length;
-  const altitudes = packets.map((p) => p.altitude);
-  const apogee = n ? Math.max(...altitudes) : 0;
-  const apogeePkt = packets.find((p) => p.altitude === apogee);
   const t0 = n ? packets[0].missionTime : 0;
   const t1 = n ? packets[n - 1].missionTime : 0;
 
-  const finite = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
-  const temps = packets.map((p) => p.temperature).filter((v) => Number.isFinite(v));
-  const pressures = packets.map((p) => p.pressure).filter((v) => v > 0);
-  const volts = packets.map((p) => p.batteryVoltage).filter((v) => v > 0);
-  const rssis = packets.map((p) => p.rssi).filter((v) => v !== 0);
-  const windSpeeds = packets.map((p) => p.windSpeed).filter(finite);
-
+  // One pass with running accumulators. Mapping the buffer into per-channel
+  // arrays first costs several full copies, which at a 1M-packet ceiling is
+  // most of a second of frozen UI per recompute.
+  let apogee = 0;
+  let apogeeTime = 0;
+  let maxAscent = -Infinity;
+  let maxDescent = Infinity;
+  let maxAccel = -Infinity;
+  let minTemp: number | null = null;
+  let maxTemp: number | null = null;
+  let minPressure: number | null = null;
+  let maxPressure: number | null = null;
+  let minBattery: number | null = null;
+  let rssiSum = 0;
+  let rssiCount = 0;
+  let windMax: number | null = null;
+  let windSum = 0;
+  let windCount = 0;
   let distance = 0;
-  for (let i = 1; i < n; i++) {
-    const a = packets[i - 1];
-    const b = packets[i];
-    if (!a.latitude || !b.latitude) continue;
-    const dLat = (b.latitude - a.latitude) * 111320;
-    const dLon = (b.longitude - a.longitude) * 111320 * Math.cos((a.latitude * Math.PI) / 180);
-    if (Number.isFinite(dLat) && Number.isFinite(dLon)) distance += Math.hypot(dLat, dLon);
-  }
+  let locked = 0;
 
-  const locked = packets.filter((p) => p.gpsSatellites >= 4).length;
+  for (let i = 0; i < n; i++) {
+    const p = packets[i];
+    if (p.altitude > apogee) {
+      apogee = p.altitude;
+      apogeeTime = p.missionTime;
+    }
+    if (p.verticalVelocity > maxAscent) maxAscent = p.verticalVelocity;
+    if (p.verticalVelocity < maxDescent) maxDescent = p.verticalVelocity;
+    const accel = Math.abs(p.accelerationZ);
+    if (accel > maxAccel) maxAccel = accel;
+    if (Number.isFinite(p.temperature)) {
+      minTemp = minTemp === null ? p.temperature : Math.min(minTemp, p.temperature);
+      maxTemp = maxTemp === null ? p.temperature : Math.max(maxTemp, p.temperature);
+    }
+    if (p.pressure > 0) {
+      minPressure = minPressure === null ? p.pressure : Math.min(minPressure, p.pressure);
+      maxPressure = maxPressure === null ? p.pressure : Math.max(maxPressure, p.pressure);
+    }
+    if (p.batteryVoltage > 0) {
+      minBattery = minBattery === null ? p.batteryVoltage : Math.min(minBattery, p.batteryVoltage);
+    }
+    if (p.rssi !== 0) {
+      rssiSum += p.rssi;
+      rssiCount++;
+    }
+    if (typeof p.windSpeed === "number" && Number.isFinite(p.windSpeed)) {
+      if (windMax === null || p.windSpeed > windMax) windMax = p.windSpeed;
+      windSum += p.windSpeed;
+      windCount++;
+    }
+    if (p.gpsSatellites >= 4) locked++;
+    if (i > 0 && p.latitude) {
+      const a = packets[i - 1];
+      if (a.latitude) {
+        const dLat = (p.latitude - a.latitude) * 111320;
+        const dLon = (p.longitude - a.longitude) * 111320 * Math.cos((a.latitude * Math.PI) / 180);
+        if (Number.isFinite(dLat) && Number.isFinite(dLon)) distance += Math.hypot(dLat, dLon);
+      }
+    }
+  }
 
   return {
     name,
@@ -356,21 +396,21 @@ export function summarise(packets: TelemetryPacket[], name: string, source: Miss
     start: t0,
     end: t1,
     apogee,
-    apogeeTime: apogeePkt?.missionTime ?? 0,
-    maxAscentVelocity: n ? Math.max(...packets.map((p) => p.verticalVelocity)) : 0,
-    maxDescentVelocity: n ? Math.min(...packets.map((p) => p.verticalVelocity)) : 0,
-    maxAcceleration: n ? Math.max(...packets.map((p) => Math.abs(p.accelerationZ))) : 0,
-    minTemperature: temps.length ? Math.min(...temps) : null,
-    maxTemperature: temps.length ? Math.max(...temps) : null,
-    minPressure: pressures.length ? Math.min(...pressures) : null,
-    maxPressure: pressures.length ? Math.max(...pressures) : null,
-    minBattery: volts.length ? Math.min(...volts) : null,
-    avgRssi: rssis.length ? rssis.reduce((a, b) => a + b, 0) / rssis.length : null,
-    maxWindSpeed: windSpeeds.length ? Math.max(...windSpeeds) : null,
-    avgWindSpeed: windSpeeds.length ? windSpeeds.reduce((a, b) => a + b, 0) / windSpeeds.length : null,
+    apogeeTime,
+    maxAscentVelocity: n ? maxAscent : 0,
+    maxDescentVelocity: n ? maxDescent : 0,
+    maxAcceleration: n ? maxAccel : 0,
+    minTemperature: minTemp,
+    maxTemperature: maxTemp,
+    minPressure,
+    maxPressure,
+    minBattery,
+    avgRssi: rssiCount ? rssiSum / rssiCount : null,
+    maxWindSpeed: windMax,
+    avgWindSpeed: windCount ? windSum / windCount : null,
     distanceM: distance,
     gpsLockPct: n ? (locked / n) * 100 : 0,
-  sampleHz: t1 > t0 ? n / (t1 - t0) : 0,
+    sampleHz: t1 > t0 ? n / (t1 - t0) : 0,
   };
 }
 

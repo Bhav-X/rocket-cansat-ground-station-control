@@ -128,7 +128,7 @@ export default function Gcs() {
       case "serial":
         return <SerialMonitorTab serialMessages={eng.serialMessages} clearSerial={eng.clearSerial} serialConnected={eng.serialConnected} />;
       case "prediction":
-        return <PredictionTab prediction={eng.prediction} flightPlan={eng.flightPlan} packets={eng.packets} latest={latest} stale={stale} isSim={eng.isSim} recorded={!!eng.playback} />;
+        return <PredictionTab prediction={eng.prediction} flightPlan={eng.flightPlan} packets={eng.packets} latest={latest} stale={stale} isSim={eng.isSim} recorded={!!eng.playback} revision={eng.derivedKey} />;
       case "flightplanning":
         return <FlightPlanningTab flightPlan={eng.flightPlan} setFlightPlan={eng.setFlightPlan} isSim={eng.isSim} />;
       case "system":

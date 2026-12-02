@@ -8,8 +8,10 @@ function esc(v: string | number): string {
 }
 
 export function exportCsv(packets: TelemetryPacket[], missionName: string) {
-  const rows: string[] = [];
-  rows.push(CSV_HEADERS.join(","));
+  // Build the file in chunks: a 1M-row buffer joined into one JavaScript string
+  // is a second full copy of the export and stalls the tab.
+  const parts: string[] = [CSV_HEADERS.join(",") + "\n"];
+  let chunk: string[] = [];
   for (const p of packets) {
     const r = [
       p.timestamp,
@@ -38,9 +40,14 @@ export function exportCsv(packets: TelemetryPacket[], missionName: string) {
       p.rssi.toFixed(1),
       p.state,
     ];
-    rows.push(r.map(esc).join(","));
+    chunk.push(r.map(esc).join(","));
+    if (chunk.length >= 5000) {
+      parts.push(chunk.join("\n") + "\n");
+      chunk = [];
+    }
   }
-  const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+  if (chunk.length) parts.push(chunk.join("\n") + "\n");
+  const blob = new Blob(parts, { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

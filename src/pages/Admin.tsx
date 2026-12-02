@@ -427,7 +427,7 @@ export default function Admin() {
                     <div className="mt-1 font-mono text-[18px] font-semibold tracking-tight text-white">
                       {eng.packets.length.toLocaleString()}
                     </div>
-                    <div className="text-[10px] text-slate-500">/ 20,000 capacity</div>
+                    <div className="text-[10px] text-slate-500">/ {eng.bufferCapacity.toLocaleString()} capacity</div>
                   </div>
                   <div className="rounded-xl bg-white/[0.03] border border-white/10 px-3 py-3 text-center">
                     <div className="text-[10px] font-medium tracking-wide text-slate-500">Packet rate</div>
@@ -451,7 +451,7 @@ export default function Admin() {
                 <div className="h-2 rounded-full bg-slate-800 border border-white/5 overflow-hidden">
                   <div
                     className="h-full rounded-full bg-sky-500 transition-all"
-                    style={{ width: `${Math.min(100, (eng.packets.length / 20000) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (eng.packets.length / eng.bufferCapacity) * 100)}%` }}
                   />
                 </div>
 

@@ -39,7 +39,8 @@ export default function GpsTab() {
       maxDistance = Math.max(maxDistance, Math.hypot(a, b));
     }
     return { last, distance, bearing, maxDistance, fixes: fixes.length };
-  }, [packets, launch.latitude, launch.longitude]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packets, launch.latitude, launch.longitude, eng.derivedKey]);
 
   const gpsOk = (latest?.gpsSatellites ?? 0) >= 4 && !stale;
 
@@ -77,7 +78,7 @@ export default function GpsTab() {
       <div className="grid grid-cols-12 gap-2.5">
         <Panel className="col-span-12 lg:col-span-8" title="Ground Track & Predicted Path" icon={MapPinned} dense
           right={<Pill tone="info">SOLID = FLOWN · DASHED = PREDICTED</Pill>}>
-          <GroundTrack packets={packets} prediction={eng.prediction.predicted} launch={launch} height={420} />
+          <GroundTrack packets={packets} revision={eng.derivedKey} prediction={eng.prediction.predicted} launch={launch} height={420} />
         </Panel>
 
         <div className="col-span-12 lg:col-span-4 space-y-2.5">

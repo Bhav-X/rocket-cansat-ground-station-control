@@ -29,9 +29,11 @@ import { DEFAULT_FLIGHT_PLAN, loadFlightPlan, saveFlightPlan } from "./flightPla
 import { generatePredictedTrajectory, generatePhysicsPacket, updatePredictionWithLiveData } from "./physicsEngine";
 import { cardinal, parseLivePacket } from "./telemetryParse";
 import { readRecordingFile, summarise, type Recording } from "./playback";
+import { PACKET_BUFFER_CAPACITY, appendToBuffer, maxOf } from "./packetBuffer";
 
 const STALE_MS = 3500;
-const HISTORY_CAP = 20000;
+/** Above this buffer size the O(n) derived folds are paced to 1 Hz. */
+const DERIVED_EAGER_LIMIT = 50_000;
 const ALERT_CAP = 250;
 const SERIAL_CAP = 500;
 
@@ -167,6 +169,10 @@ function missionClock(): number {
 export function useTelemetryEngine() {
   const [settings, setSettings] = useState<GcsSettings>(() => loadSettings());
   const [livePackets, setLivePackets] = useState<TelemetryPacket[]>([]);
+  // The buffer is mutated in place to keep ingestion O(1), so a revision counter
+  // carries the change signal that array identity used to provide.
+  const [packetRevision, setPacketRevision] = useState(0);
+  const [derivedTick, setDerivedTick] = useState(0);
   const [liveLatest, setLiveLatest] = useState<TelemetryPacket | null>(null);
   const [alerts, setAlerts] = useState<AlertEvent[]>([]);
   const [isSim, setIsSim] = useState(true);
@@ -353,10 +359,9 @@ export function useTelemetryEngine() {
         // Ignore exact repeats (same packet id + timestamp) to keep graphs clean.
         const last = prev[prev.length - 1];
         if (last && last.packetId === pkt.packetId && last.timestamp === pkt.timestamp) return prev;
-        const next = prev.length >= HISTORY_CAP ? prev.slice(prev.length - HISTORY_CAP + 1) : prev.slice();
-        next.push(pkt);
-        return next;
+        return appendToBuffer(prev, pkt);
       });
+      setPacketRevision((r) => r + 1);
     },
     [pushAlert],
   );
@@ -695,6 +700,16 @@ export function useTelemetryEngine() {
   }, [playback]);
 
   const packets = useMemo(() => slicedPlayback ?? livePackets, [slicedPlayback, livePackets]);
+
+  // Pace the whole-buffer folds once the history is large: recomputing them per
+  // packet would cost tens of milliseconds per frame at a 1M-packet ceiling.
+  // Below the limit the behaviour is unchanged (recompute on every packet).
+  const derivedKey = packets.length > DERIVED_EAGER_LIMIT ? derivedTick : packetRevision;
+
+  useEffect(() => {
+    const id = window.setInterval(() => setDerivedTick((t) => t + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
   const latest = useMemo(() => {
     if (slicedPlayback && slicedPlayback.length) return slicedPlayback[slicedPlayback.length - 1];
     return liveLatest;
@@ -808,7 +823,8 @@ export function useTelemetryEngine() {
   }, []);
 
   // ─── Mission-derived state ────────────────────────────
-  const phases = useMemo(() => computePhases(packets), [packets]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const phases = useMemo(() => computePhases(packets), [derivedKey]);
 
   const playbackRateDisplay = useMemo(() => {
     if (!playback) return 0;
@@ -887,18 +903,32 @@ export function useTelemetryEngine() {
       }
     }
 
-    return [...byId.entries()].map(([id, e]) => ({
-      id,
-      name: e.name,
-      unit: e.unit,
-      current: e.values[e.values.length - 1] ?? 0,
-      min: e.values.length ? Math.min(...e.values) : 0,
-      max: e.values.length ? Math.max(...e.values) : 0,
-      avg: e.values.length ? e.values.reduce((a, b) => a + b, 0) / e.values.length : 0,
-      samples: e.values.length,
-      updatedAt: e.updatedAt,
-    }));
-  }, [packets, settings.ppmConfig]);
+    return [...byId.entries()].map(([id, e]) => {
+      // Fold with a loop: Math.min/max(...values) overflows the call stack once
+      // the buffer holds hundreds of thousands of samples.
+      let min = 0;
+      let max = 0;
+      let sum = 0;
+      for (let i = 0; i < e.values.length; i++) {
+        const v = e.values[i];
+        if (i === 0 || v < min) min = v;
+        if (i === 0 || v > max) max = v;
+        sum += v;
+      }
+      return {
+        id,
+        name: e.name,
+        unit: e.unit,
+        current: e.values[e.values.length - 1] ?? 0,
+        min,
+        max,
+        avg: e.values.length ? sum / e.values.length : 0,
+        samples: e.values.length,
+        updatedAt: e.updatedAt,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [derivedKey, settings.ppmConfig]);
 
   const windStats: WindStats = useMemo(() => {
     const dirs = packets.map((p) => p.windDirection).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
@@ -918,15 +948,17 @@ export function useTelemetryEngine() {
       cardinal: cardinal(latestDir),
       speed: speeds.length ? speeds[speeds.length - 1] : null,
       avgSpeed: speeds.length ? speeds.reduce((a, b) => a + b, 0) / speeds.length : null,
-      maxSpeed: speeds.length ? Math.max(...speeds) : null,
+      maxSpeed: speeds.length ? maxOf(speeds) : null,
       avgDirection,
       samples: dirs.length,
     };
-  }, [packets]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [derivedKey]);
 
   // Recompute the live mission summary every 25 packets instead of every frame
-  // (the fold is O(n) and runs on a 20k-packet buffer).
-  const summaryBucket = Math.floor(packets.length / 25);
+  // (the fold is O(n) and would otherwise run on every frame of a 1M buffer).
+  const summaryBucket =
+    packets.length > DERIVED_EAGER_LIMIT ? derivedTick : Math.floor(packetRevision / 25);
   const sessionSummary: MissionSummary | null = useMemo(() => {
     if (packets.length === 0) return null;
     if (playback) return playback.summary;
@@ -1061,6 +1093,9 @@ export function useTelemetryEngine() {
     setSettings,
     packets,
     visiblePackets,
+    packetRevision,
+    derivedKey,
+    bufferCapacity: PACKET_BUFFER_CAPACITY,
     latest,
     alerts,
     clearAlerts,

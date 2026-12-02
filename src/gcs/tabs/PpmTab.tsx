@@ -40,7 +40,8 @@ export default function PpmTab() {
         ppm: raw === undefined ? null : cal(raw),
       } as unknown as TelemetryPacket;
     });
-  }, [packets, windowSec, selectedChannel, primaryId, cfg.sensorId, cfg.slope, cfg.offset]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packets, windowSec, selectedChannel, primaryId, cfg.sensorId, cfg.slope, cfg.offset, eng.derivedKey]);
 
   const graph: GraphConfig = {
     title: `${active?.name ?? cfg.name} — concentration`,

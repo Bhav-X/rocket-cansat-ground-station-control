@@ -14,6 +14,7 @@ import {
 } from "@/gcs/components";
 import { cardinal } from "@/gcs/telemetryParse";
 import { WIND_DIRECTION_GRAPH, WIND_SPEED_GRAPH } from "@/gcs/graphConfigs";
+import { maxOf, minOf } from "@/gcs/packetBuffer";
 
 type WindView = "compass" | "history" | "rose" | "statistics";
 
@@ -109,7 +110,7 @@ export default function WindTab() {
   const [view, setView] = useState<WindView>("compass");
   const [windowSec, setWindowSec] = useState(300);
 
-  const windowed = useMemo(() => filterWindow(packets, windowSec), [packets, windowSec]);
+  const windowed = useMemo(() => filterWindow(packets, windowSec), [packets, windowSec, eng.derivedKey]);
 
   const rose = useMemo(() => {
     const counts = new Array(SECTORS).fill(0);
@@ -129,7 +130,8 @@ export default function WindTab() {
     const max = Math.max(1, ...counts);
     const dominant = counts.indexOf(max);
     return { counts, speedSum, speedCount, max, dominant, speedMax };
-  }, [packets]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packets, eng.derivedKey]);
 
   const speedAvailable = windStats.speedAvailable;
   const available = windStats.available;
@@ -162,15 +164,15 @@ export default function WindTab() {
       samples: dirs.length,
       mean: windStats.avgDirection ?? 0,
       variability: Math.sqrt(Math.max(0, -2 * Math.log(Math.max(R, 1e-6)))) * (180 / Math.PI),
-      min: Math.min(...dirs),
-      max: Math.max(...dirs),
+      min: minOf(dirs),
+      max: maxOf(dirs),
       speedSamples: speeds.length,
       avgSpeed: speeds.length ? speeds.reduce((a, b) => a + b, 0) / speeds.length : null,
-      maxSpeed: speeds.length ? Math.max(...speeds) : null,
-      minSpeed: speeds.length ? Math.min(...speeds) : null,
-      gustRatio: speeds.length && speeds.reduce((a, b) => a + b, 0) > 0 ? Math.max(...speeds) / (speeds.reduce((a, b) => a + b, 0) / speeds.length) : null,
+      maxSpeed: speeds.length ? maxOf(speeds) : null,
+      minSpeed: speeds.length ? minOf(speeds) : null,
+      gustRatio: speeds.length && speeds.reduce((a, b) => a + b, 0) > 0 ? maxOf(speeds) / (speeds.reduce((a, b) => a + b, 0) / speeds.length) : null,
     };
-  }, [packets, windStats.avgDirection]);
+  }, [packets, windStats.avgDirection, eng.derivedKey]);
 
   return (
     <div className="space-y-2.5">
