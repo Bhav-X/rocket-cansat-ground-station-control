@@ -1,0 +1,17 @@
+{
+  "name": "Rocket/CanSat Ground Station Control",
+  "short_name": "CanSat GCS",
+  "description": "Rocket/CanSat Ground Station Control — live telemetry, flight playback and sensor analysis.",
+  "start_url": "/rocket-cansat-ground-station-control/gcs",
+  "display": "standalone",
+  "background_color": "#070b18",
+  "theme_color": "#070b18",
+  "icons": [
+    {
+      "src": "/rocket-cansat-ground-station-control/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
