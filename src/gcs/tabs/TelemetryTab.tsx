@@ -47,7 +47,7 @@ export default function TelemetryTab({ latest, packets, stale, missionName }: Pr
       {/* Data source banner */}
       <div className="flex items-center gap-2">
         <span className={`text-[11px] tracking-[0.14em] font-bold px-3 py-1.5 rounded-full border ${dataSourceBadge(ds).color}`}>
-          ● {ds === "LIVE" ? "LIVE TELEMETRY — MEASURED VALUES" : ds === "SIMULATED" ? "SIMULATION — SYNTHETIC DATA" : ds === "PREDICTED" ? "PREDICTION — ESTIMATED VALUES" : "NO DATA SOURCE"}
+          ● {ds === "LIVE" ? "LIVE TELEMETRY — MEASURED VALUES" : ds === "SIMULATED" ? "SIMULATION — SYNTHETIC DATA" : ds === "PREDICTED" ? "PREDICTION — ESTIMATED VALUES" : ds === "RECORDED" ? "RECORDED FLIGHT — BLACK-BOX DATA" : "NO DATA SOURCE"}
         </span>
         {stale && <span className="text-[10px] tracking-widest font-bold text-[#ff3d57]">⚠ STALE</span>}
       </div>

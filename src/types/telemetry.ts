@@ -11,7 +11,19 @@ export type MissionState =
   | "SIMULATION"
   | "LINK_LOST";
 
-export type DataSource = "LIVE" | "SIMULATED" | "PREDICTED" | "UNKNOWN";
+/**
+ * Provenance of a value. The UI must never present SIMULATED / PREDICTED /
+ * RECORDED data as if it were measured live telemetry.
+ */
+export type DataSource = "LIVE" | "SIMULATED" | "PREDICTED" | "RECORDED" | "UNKNOWN";
+
+/** A single gas / particulate concentration channel (e.g. MQ-135, SGP30, PMS). */
+export interface PpmChannel {
+  id: string;
+  name: string;
+  value: number;
+  unit: string;
+}
 
 export interface TelemetryPacket {
   timestamp: number; // epoch ms
@@ -23,6 +35,7 @@ export interface TelemetryPacket {
   verticalVelocity: number; // m/s
   temperature: number; // C
   pressure: number; // kPa
+  humidity?: number; // % RH (optional — only if the vehicle reports it)
   batteryVoltage: number; // V
   batteryCurrent: number; // A
   batteryPercentage: number; // 0-100
@@ -44,6 +57,15 @@ export interface TelemetryPacket {
   pitch: number;
   yaw: number;
 
+  /** PPM concentration — optional, only present when a gas sensor is fitted. */
+  ppm?: number;
+  /** Additional PPM channels, each with its own id/name/unit. */
+  ppmChannels?: PpmChannel[];
+  /** Wind speed in m/s — only present when the ground station measures it. */
+  windSpeed?: number;
+  /** Wind direction in degrees from true north — only present with a vane/compass. */
+  windDirection?: number;
+
   rssi: number; // dBm
   packetLoss?: number;
   state: MissionState;
@@ -55,6 +77,7 @@ export interface AlertEvent {
   missionTime: number;
   level: "INFO" | "WARNING" | "ERROR" | "CRITICAL";
   message: string;
+  category?: "LINK" | "GPS" | "POWER" | "SENSOR" | "FLIGHT" | "SYSTEM" | "CMD" | "PLAYBACK";
 }
 
 export interface GcsSettings {
@@ -65,6 +88,105 @@ export interface GcsSettings {
   cameraUrl: string;
   timeWindow: number; // seconds
   graphRate: number;
+  ppmConfig: PpmConfig;
+  windConfig: WindConfig;
+}
+
+/** PPM sensor description. The gas is never assumed — it is user configurable. */
+export interface PpmConfig {
+  sensorId: string;
+  name: string;
+  unit: string;
+  gas: string;
+  /** displayed = raw * slope + offset */
+  slope: number;
+  offset: number;
+  maxValue: number; // gauge full-scale
+}
+
+export interface WindConfig {
+  /** True when the connected sensor also reports speed (anemometer). */
+  hasSpeed: boolean;
+  label: string;
+}
+
+export type SensorState = "OK" | "WARN" | "STALE" | "ABSENT" | "ERROR";
+
+export interface SensorStatus {
+  id: string;
+  label: string;
+  state: SensorState;
+  detail: string;
+  source: "LIVE" | "SIM" | "RECORDED";
+}
+
+export interface PhaseSegment {
+  state: MissionState;
+  start: number;
+  end: number;
+}
+
+export interface PacketStats {
+  received: number;
+  valid: number;
+  invalid: number;
+  duplicates: number;
+  outOfOrder: number;
+  gapLost: number;
+  lossPct: number;
+  rateHz: number;
+  bytesIn: number;
+  lastIntervalMs: number;
+  jitterMs: number;
+}
+
+export interface PpmStats {
+  id: string;
+  name: string;
+  unit: string;
+  current: number;
+  min: number;
+  max: number;
+  avg: number;
+  samples: number;
+  updatedAt: number;
+}
+
+export interface WindStats {
+  available: boolean;
+  speedAvailable: boolean;
+  direction: number;
+  cardinal: string;
+  speed: number | null;
+  avgSpeed: number | null;
+  maxSpeed: number | null;
+  avgDirection: number | null;
+  samples: number;
+}
+
+export interface MissionSummary {
+  name: string;
+  source: "RECORDING" | "SESSION" | "SIMULATION";
+  packets: number;
+  duration: number;
+  start: number;
+  end: number;
+  apogee: number;
+  apogeeTime: number;
+  maxAscentVelocity: number;
+  maxDescentVelocity: number;
+  maxAcceleration: number;
+  minTemperature: number | null;
+  maxTemperature: number | null;
+  minPressure: number | null;
+  maxPressure: number | null;
+  minBattery: number | null;
+  avgRssi: number | null;
+  maxWindSpeed: number | null;
+  avgWindSpeed: number | null;
+  distanceM: number;
+  gpsLockPct: number;
+  sampleHz: number;
 }
 
 export type GcsTab =
@@ -72,6 +194,11 @@ export type GcsTab =
   | "telemetry"
   | "attitude"
   | "graphs"
+  | "gps"
+  | "ppm"
+  | "wind"
+  | "timeline"
+  | "playback"
   | "packets"
   | "serial"
   | "system"
@@ -162,7 +289,6 @@ export interface PredictionState {
 // ─── Serial Monitor ─────────────────────────────────────
 
 export type SerialLevel = "INFO" | "WARN" | "ERROR" | "RAW";
-
 export interface SerialMessage {
   id: string;
   timestamp: number;
@@ -181,6 +307,20 @@ export const MISSION_STATES_ORDERED: MissionState[] = [
   "DESCENT",
   "LANDED",
 ];
+
+export const STATE_COLORS: Record<string, string> = {
+  STANDBY: "#94a3b8",
+  ARMED: "#fbbf24",
+  LAUNCH: "#f97316",
+  ASCENT: "#38bdf8",
+  APOGEE: "#a78bfa",
+  DESCENT: "#fbbf24",
+  PAYLOAD: "#22d3ee",
+  LANDED: "#34d399",
+  RECOVERY: "#34d399",
+  SIMULATION: "#fbbf24",
+  LINK_LOST: "#f43f5e",
+};
 
 export const CSV_HEADERS = [
   "timestamp",
@@ -208,4 +348,9 @@ export const CSV_HEADERS = [
   "yaw",
   "rssi",
   "state",
+  // Appended in v3 — older recordings without these columns still import.
+  "humidity",
+  "ppm",
+  "wind_speed",
+  "wind_direction",
 ] as const;

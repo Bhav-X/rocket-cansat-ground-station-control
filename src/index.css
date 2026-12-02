@@ -76,18 +76,18 @@
   --sidebar-ring: oklch(0.68 0.14 225);
 
   /* Mission palette — premium technical */
-  --gcs-bg: #070b18;
-  --gcs-bg-soft: #0a1024;
-  --gcs-panel: #0e1830;
-  --gcs-panel-2: #111e3a;
-  --gcs-border: rgba(148, 163, 184, 0.12);
+  --gcs-bg: #03060d;
+  --gcs-bg-soft: #050b16;
+  --gcs-panel: #081120;
+  --gcs-panel-2: #0b1729;
+  --gcs-border: rgba(148, 163, 184, 0.11);
   --gcs-border-strong: rgba(148, 163, 184, 0.18);
   --gcs-cyan: #38bdf8;
   --gcs-cyan-strong: #0ea5e9;
   --gcs-green: #34d399;
   --gcs-yellow: #fbbf24;
   --gcs-red: #f43f5e;
-  --gcs-grid: rgba(56, 189, 248, 0.045);
+  --gcs-grid: rgba(56, 189, 248, 0.04);
 }
 
 .dark {
@@ -153,12 +153,15 @@
   body {
     @apply bg-background text-foreground;
     background:
-      radial-gradient(1200px 600px at 20% -10%, rgba(56, 189, 248, 0.08), transparent 60%),
-      radial-gradient(900px 500px at 90% 0%, rgba(99, 102, 241, 0.06), transparent 60%),
-      #070b18;
+      radial-gradient(1200px 600px at 20% -10%, rgba(56, 189, 248, 0.07), transparent 60%),
+      radial-gradient(900px 500px at 90% 0%, rgba(99, 102, 241, 0.05), transparent 60%),
+      #03060d;
     font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     letter-spacing: -0.011em;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  ::selection {
+    background: rgba(56, 189, 248, 0.28);
   }
   button:not([disabled]),
   [role="button"]:not([disabled]) {
@@ -174,19 +177,85 @@
   letter-spacing: -0.018em;
 }
 
-/* Panel — premium technical, not neon */
+/* Panel — instrument bezel, not a SaaS card */
 .gcs-panel {
-  background: linear-gradient(180deg, rgba(14, 24, 48, 0.96) 0%, rgba(10, 18, 38, 0.98) 100%);
+  background:
+    linear-gradient(180deg, rgba(11, 23, 41, 0.97) 0%, rgba(6, 14, 26, 0.99) 100%);
   border: 1px solid var(--gcs-border);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.035) inset,
-    0 8px 24px rgba(2, 6, 23, 0.55),
-    0 1px 2px rgba(2, 6, 23, 0.4);
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 10px 26px rgba(0, 3, 10, 0.6),
+    0 1px 2px rgba(0, 3, 10, 0.5);
   backdrop-filter: blur(10px);
+  position: relative;
+}
+.gcs-panel::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.22), transparent);
+  opacity: 0.55;
+  pointer-events: none;
 }
 .gcs-panel-header {
-  background: linear-gradient(180deg, rgba(17, 30, 58, 0.95) 0%, rgba(12, 24, 48, 0.98) 100%);
+  background: linear-gradient(180deg, rgba(13, 27, 48, 0.96) 0%, rgba(8, 18, 33, 0.98) 100%);
   border-bottom: 1px solid var(--gcs-border);
+}
+.gcs-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(148, 197, 220, 0.035) 0px,
+    rgba(148, 197, 220, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Playback / timeline sliders */
+.gcs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+.gcs-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.55), rgba(56, 189, 248, 0.35));
+}
+.gcs-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.55), rgba(56, 189, 248, 0.35));
+}
+.gcs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #a78bfa;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.65);
+}
+.gcs-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #a78bfa;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.65);
 }
 .gcs-grid-bg {
   background-image:

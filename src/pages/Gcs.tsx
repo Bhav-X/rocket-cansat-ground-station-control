@@ -1,80 +1,103 @@
 import { useEffect, useState } from "react";
 import {
-  Rocket, Settings2, Download, Play, Pause, RotateCcw,
-  Cpu, Radar, BarChart3, Terminal, Navigation, FileText, Gauge,
-  TrendingUp,
+  Rocket, Settings2, Download, Play, Pause, RotateCcw, Cpu, Radar, BarChart3,
+  Terminal, Navigation, FileText, Gauge, TrendingUp, MapPinned, FlaskConical,
+  Wind, Clock3, Film, MonitorPlay, WifiOff, Radio,
 } from "lucide-react";
 import { Link } from "react-router";
 import { useTelemetry } from "@/gcs/TelemetryContext";
 import { exportCsv } from "@/gcs/exportCsv";
 import type { GcsTab } from "@/types/telemetry";
-import { fmtMissionTime } from "@/gcs/components";
+import { fmtMissionTime, Pill, stateColor } from "@/gcs/components";
 
 import OverviewTab from "@/gcs/tabs/OverviewTab";
 import TelemetryTab from "@/gcs/tabs/TelemetryTab";
 import AttitudeTab from "@/gcs/tabs/AttitudeTab";
 import GraphsTab from "@/gcs/tabs/GraphsTab";
+import GpsTab from "@/gcs/tabs/GpsTab";
+import PpmTab from "@/gcs/tabs/PpmTab";
+import WindTab from "@/gcs/tabs/WindTab";
+import TimelineTab from "@/gcs/tabs/TimelineTab";
+import PlaybackTab from "@/gcs/tabs/PlaybackTab";
 import PacketLogTab from "@/gcs/tabs/PacketLogTab";
 import SerialMonitorTab from "@/gcs/tabs/SerialMonitorTab";
 import SystemTab from "@/gcs/tabs/SystemTab";
 import FlightPlanDialog from "@/gcs/FlightPlanDialog";
 import FlightPlanningTab from "@/gcs/tabs/FlightPlanningTab";
 import PredictionTab from "@/gcs/tabs/PredictionTab";
+import PlaybackBar from "@/gcs/PlaybackBar";
+import PresentationView from "@/gcs/PresentationView";
 
-type TimeWindow = 30 | 60 | 300 | 600 | -1;
-
-const TABS: Array<{ id: GcsTab; label: string; icon: typeof Rocket; shortLabel?: string }> = [
-  { id: "overview", label: "Overview", icon: Radar },
-  { id: "telemetry", label: "Telemetry", icon: Gauge, shortLabel: "TLM" },
-  { id: "attitude", label: "Attitude", icon: Navigation },
-  { id: "graphs", label: "Graphs", icon: BarChart3 },
-  { id: "flightplanning", label: "Flight Plan", icon: Rocket, shortLabel: "Plan" },
-  { id: "prediction", label: "Prediction", icon: TrendingUp, shortLabel: "Pred" },
-  { id: "packets", label: "Packet Log", icon: FileText, shortLabel: "Packets" },
-  { id: "serial", label: "Serial", icon: Terminal },
-  { id: "system", label: "System", icon: Cpu },
+const TABS: Array<{ id: GcsTab; label: string; short: string; icon: typeof Rocket }> = [
+  { id: "overview", label: "Mission Control", short: "MISSION", icon: Radar },
+  { id: "telemetry", label: "Telemetry", short: "TLM", icon: Gauge },
+  { id: "attitude", label: "Attitude", short: "ATTITUDE", icon: Navigation },
+  { id: "graphs", label: "Graphs", short: "GRAPHS", icon: BarChart3 },
+  { id: "gps", label: "GNSS / Map", short: "GNSS", icon: MapPinned },
+  { id: "ppm", label: "PPM Sensors", short: "PPM", icon: FlaskConical },
+  { id: "wind", label: "Wind Analysis", short: "WIND", icon: Wind },
+  { id: "timeline", label: "Timeline & Events", short: "TIMELINE", icon: Clock3 },
+  { id: "playback", label: "Black Box", short: "BLACK BOX", icon: Film },
+  { id: "packets", label: "Packet Monitor", short: "PACKETS", icon: FileText },
+  { id: "serial", label: "Serial Monitor", short: "SERIAL", icon: Terminal },
+  { id: "prediction", label: "Prediction", short: "PRED", icon: TrendingUp },
+  { id: "flightplanning", label: "Flight Plan", short: "PLAN", icon: Rocket },
+  { id: "system", label: "System", short: "SYSTEM", icon: Cpu },
 ];
 
 export default function Gcs() {
   const eng = useTelemetry();
-  const [timeWindow, setTimeWindow] = useState<TimeWindow>(60);
   const [utc, setUtc] = useState(() => new Date());
   const [initDone, setInitDone] = useState(false);
   const [showFlightPlan, setShowFlightPlan] = useState(false);
 
   useEffect(() => {
-    const id = setInterval(() => setUtc(new Date()), 1000);
-    return () => clearInterval(id);
+    const id = window.setInterval(() => setUtc(new Date()), 1000);
+    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => setInitDone(true), 1100);
-    return () => clearTimeout(t);
+    const t = window.setTimeout(() => setInitDone(true), 500);
+    return () => window.clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && eng.presentation) eng.setPresentation(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [eng.presentation, eng.setPresentation]);
 
   const latest = eng.latest;
   const stale = eng.stale;
-  const linkOk = !stale && eng.isSim ? true : eng.wsStatus === "connected" && !stale;
-  const gpsOk = eng.conn.gps === "LOCKED";
+  const linkOk = eng.playback ? true : eng.isSim ? !stale : (eng.wsStatus === "connected" || eng.serialStatus === "connected") && !stale;
+  const gpsOk = (latest?.gpsSatellites ?? 0) >= 4;
+  const phase = latest?.state ?? "STANDBY";
+
+  if (eng.presentation) {
+    return <PresentationView onExit={() => eng.setPresentation(false)} />;
+  }
 
   if (!initDone) {
     return (
-      <div className="min-h-screen bg-[#040a18] flex items-center justify-center relative overflow-hidden">
-        <div className="absolute inset-0 gcs-grid-bg opacity-40" />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-cyan-500/[0.03] to-transparent" />
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#03060d]">
+        <div className="gcs-grid-bg pointer-events-none absolute inset-0 opacity-40" />
         <div className="relative z-10 text-center">
-          <div className="inline-flex items-center gap-3 border border-cyan-400/20 bg-[#0f1a2e]/80 backdrop-blur rounded-full px-4 py-1.5">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping absolute opacity-60" />
-            <span className="w-2 h-2 rounded-full bg-cyan-400 relative" />
-            <span className="text-[11px] tracking-[0.2em] text-cyan-300 font-semibold">CANSAT GCS — INITIALIZING</span>
+          <div className="inline-flex items-center gap-2.5 rounded-full border border-sky-400/20 bg-[#081120]/80 px-3.5 py-1.5 backdrop-blur">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-sky-400" />
+            </span>
+            <span className="text-[10px] font-bold tracking-[0.24em] text-sky-300">CANSAT GCS — INITIALISING</span>
           </div>
-          <div className="mt-6 flex justify-center">
-            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-[0_0_30px_rgba(0,229,255,0.4)]">
-              <Rocket className="w-7 h-7 text-white" />
+          <div className="mt-5 flex justify-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-blue-700 shadow-[0_0_30px_rgba(56,189,248,0.35)]">
+              <Rocket className="h-7 w-7 text-white" />
             </div>
           </div>
-          <h1 className="mt-4 text-[13px] tracking-[0.28em] font-bold text-white">CANSAT GROUND CONTROL STATION</h1>
-          <p className="text-[11px] tracking-widest text-zinc-500 mt-1">AEROSPACE TELEMETRY • FLIGHT COMPUTER • MISSION CONTROL</p>
+          <h1 className="mt-4 text-[12px] font-bold tracking-[0.3em] text-white">GROUND CONTROL STATION</h1>
+          <p className="mt-1 text-[10px] tracking-[0.22em] text-slate-500">TELEMETRY · FLIGHT COMPUTER · MISSION CONTROL</p>
         </div>
       </div>
     );
@@ -83,205 +106,234 @@ export default function Gcs() {
   const renderTab = () => {
     switch (eng.activeTab) {
       case "overview":
-        return <OverviewTab latest={latest} packets={eng.packets} stale={stale} isSim={eng.isSim} flightPlan={eng.flightPlan} prediction={eng.prediction} alerts={eng.alerts} />;
+        return <OverviewTab />;
       case "telemetry":
         return <TelemetryTab latest={latest} packets={eng.packets} stale={stale} missionName={eng.settings.missionName} />;
       case "attitude":
         return <AttitudeTab latest={latest} stale={stale} />;
       case "graphs":
-        return <GraphsTab packets={eng.packets} flightPlan={eng.flightPlan} prediction={eng.prediction} timeWindow={timeWindow} />;
+        return <GraphsTab />;
+      case "gps":
+        return <GpsTab />;
+      case "ppm":
+        return <PpmTab />;
+      case "wind":
+        return <WindTab />;
+      case "timeline":
+        return <TimelineTab />;
+      case "playback":
+        return <PlaybackTab />;
       case "packets":
-        return <PacketLogTab packets={eng.packets} visiblePackets={eng.visiblePackets} isLive={eng.isLive} setIsLive={eng.setIsLive} missionName={eng.settings.missionName} packetRate={eng.packetRate} stale={stale} />;
+        return <PacketLogTab />;
       case "serial":
         return <SerialMonitorTab serialMessages={eng.serialMessages} clearSerial={eng.clearSerial} serialConnected={eng.serialConnected} />;
+      case "prediction":
+        return <PredictionTab prediction={eng.prediction} flightPlan={eng.flightPlan} packets={eng.packets} latest={latest} stale={stale} isSim={eng.isSim} recorded={!!eng.playback} />;
       case "flightplanning":
         return <FlightPlanningTab flightPlan={eng.flightPlan} setFlightPlan={eng.setFlightPlan} isSim={eng.isSim} />;
-      case "prediction":
-        return <PredictionTab prediction={eng.prediction} flightPlan={eng.flightPlan} packets={eng.packets} latest={latest} stale={stale} isSim={eng.isSim} />;
       case "system":
-        return <SystemTab latest={latest} packets={eng.packets} stale={stale} isSim={eng.isSim} simRunning={eng.simRunning} simSpeed={eng.simSpeed} wsStatus={eng.wsStatus} cameraStatus={eng.cameraStatus} packetRate={eng.packetRate} timeSinceLastPacket={eng.timeSinceLastPacket} packetLoss={eng.packetLoss} settings={eng.settings} setSettings={eng.setSettings} flightPlan={eng.flightPlan} prediction={eng.prediction} missionName={eng.settings.missionName} />;
+        return <SystemTab />;
       default:
-        return <OverviewTab latest={latest} packets={eng.packets} stale={stale} isSim={eng.isSim} flightPlan={eng.flightPlan} prediction={eng.prediction} alerts={eng.alerts} />;
+        return <OverviewTab />;
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#040a18] text-zinc-100 flex flex-col selection:bg-cyan-400/30">
-      <div className="pointer-events-none fixed inset-0 gcs-grid-bg opacity-[0.18]" />
-      <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-cyan-500/[0.04] via-transparent to-transparent" />
+    <div className="flex min-h-screen flex-col bg-[#03060d] text-slate-100 selection:bg-sky-400/30">
+      <div className="gcs-grid-bg pointer-events-none fixed inset-0 opacity-[0.13]" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(1200px_500px_at_20%_-10%,rgba(56,189,248,0.08),transparent_60%)]" />
 
-      <header className="sticky top-0 z-30 backdrop-blur-xl bg-[#070d1e]/90 border-b border-cyan-400/10">
-        <div className="mx-auto max-w-[1920px] px-3 xl:px-4 h-[48px] flex items-center gap-2.5">
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-[0_0_12px_rgba(0,229,255,0.3)]">
-              <Rocket className="w-4 h-4 text-white" />
+      <header className={`sticky top-0 z-30 border-b bg-[#050b16]/95 backdrop-blur-xl ${eng.playback ? "border-violet-400/25" : "border-white/[0.07]"}`}>
+        {/* Identity + status */}
+        <div className="mx-auto flex min-h-[50px] max-w-[1920px] flex-wrap items-center gap-2.5 px-3 py-1.5 xl:px-4">
+          <Link to="/" className="flex shrink-0 items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-700 shadow-[0_0_14px_rgba(56,189,248,0.28)]">
+              <Rocket className="h-4 w-4 text-white" />
             </div>
-            <div className="hidden md:block min-w-0">
-              <div className="text-[10px] font-bold tracking-[0.16em] text-white leading-none truncate max-w-[160px]">{eng.settings.teamName}</div>
-              <div className="text-[9px] tracking-[0.12em] text-cyan-300/60 font-semibold leading-none mt-0.5">GCS</div>
-            </div>
-          </div>
-
-          <div className="h-6 w-px bg-white/10 hidden md:block shrink-0" />
-
-          <div className="flex items-center gap-0.5 bg-[#0f1a2e] rounded-lg p-0.5 border border-white/10 shrink-0">
-            <button onClick={() => { eng.setIsSim(true); if (!eng.simRunning) eng.startMission(); }} className={`h-7 px-2.5 rounded-md text-[10px] font-bold tracking-widest flex items-center gap-1 transition whitespace-nowrap ${eng.isSim ? "bg-amber-500/20 border border-amber-500/30 text-amber-300" : "text-zinc-500 hover:text-zinc-300"}`}>
-              🧪 SIM
-            </button>
-            <button onClick={() => eng.setIsSim(false)} className={`h-7 px-2.5 rounded-md text-[10px] font-bold tracking-widest flex items-center gap-1 transition whitespace-nowrap ${!eng.isSim ? "bg-emerald-500/20 border border-emerald-500/30 text-emerald-300" : "text-zinc-500 hover:text-zinc-300"}`}>
-              📡 LIVE
-            </button>
-          </div>
-
-          <div className="h-6 w-px bg-white/10 hidden lg:block shrink-0" />
-
-          <div className="hidden lg:flex items-center gap-2 shrink-0">
-            <div>
-              <div className="text-[8px] tracking-[0.16em] text-zinc-500 font-semibold leading-none text-center">TIME</div>
-              <div className="mono-num text-[15px] font-bold tracking-tight text-white leading-none mt-0.5 whitespace-nowrap" style={{ textShadow: "0 0 8px rgba(0,229,255,0.3)" }}>
-                {latest ? fmtMissionTime(latest.missionTime) : "T+ 00:00:00"}
+            <div className="hidden min-w-0 md:block">
+              <div className="max-w-[200px] truncate text-[10px] font-bold leading-none tracking-[0.16em] text-white">{eng.settings.missionName}</div>
+              <div className="mt-1 flex items-center gap-1.5 text-[8px] font-semibold leading-none tracking-[0.18em] text-sky-300/70">
+                CANSAT GCS <span className="text-slate-700">·</span> {eng.settings.teamName}
               </div>
             </div>
-            <div className="h-6 w-px bg-white/10 shrink-0" />
-            <span className={`text-[10px] tracking-widest font-bold px-2 py-1 rounded border whitespace-nowrap ${stale ? "bg-red-500/15 border-red-500/30 text-red-300" : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"}`}>
-              {latest?.state ?? "STANDBY"}
+          </Link>
+
+          <div className="hidden h-6 w-px bg-white/10 md:block" />
+
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-[#0a1424] p-0.5">
+            <button
+              onClick={() => { eng.setIsSim(true); if (!eng.simRunning) eng.startMission(); }}
+              className={`flex h-7 items-center gap-1 rounded-md px-2 text-[9px] font-bold tracking-[0.14em] whitespace-nowrap transition ${eng.isSim ? "border border-amber-400/30 bg-amber-500/20 text-amber-300" : "text-slate-500 hover:text-slate-300"}`}
+            >
+              <FlaskConical className="h-3 w-3" /> SIM
+            </button>
+            <button
+              onClick={() => eng.setIsSim(false)}
+              className={`flex h-7 items-center gap-1 rounded-md px-2 text-[9px] font-bold tracking-[0.14em] whitespace-nowrap transition ${!eng.isSim ? "border border-emerald-400/30 bg-emerald-500/20 text-emerald-300" : "text-slate-500 hover:text-slate-300"}`}
+            >
+              <Radio className="h-3 w-3" /> LIVE
+            </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            <div>
+              <div className="text-center text-[8px] font-semibold leading-none tracking-[0.2em] text-slate-500">MISSION TIME</div>
+              <div className="mono-num mt-1 text-[16px] font-bold leading-none tracking-tight text-white gcs-text-glow">
+                {fmtMissionTime(latest?.missionTime ?? 0)}
+              </div>
+            </div>
+            <div className="h-6 w-px bg-white/10" />
+            <span
+              className="rounded border px-2 py-1 text-[10px] font-bold tracking-[0.14em] whitespace-nowrap"
+              style={{ color: stateColor(phase), borderColor: `${stateColor(phase)}55`, background: `${stateColor(phase)}18` }}
+            >
+              {phase.replace("_", " ")}
             </span>
           </div>
 
-          <div className="h-6 w-px bg-white/10 hidden xl:block shrink-0" />
-
-          <nav className="hidden lg:flex items-center gap-0.5 bg-white/[0.03] border border-white/[0.06] rounded-lg p-0.5 ml-auto mr-1.5">
-            {TABS.map(tab => (
-              <button key={tab.id} onClick={() => eng.setActiveTab(tab.id)} className={`px-2 py-1.5 rounded-md text-[10px] font-bold tracking-widest flex items-center gap-1 transition whitespace-nowrap ${eng.activeTab === tab.id ? "bg-cyan-500 text-[#031018] shadow-sm" : "text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.05]"}`}>
-                <tab.icon className="w-3 h-3" />
-                <span className="hidden 2xl:inline">{tab.label}</span>
-                <span className="2xl:hidden">{tab.shortLabel ?? tab.label.slice(0, 4)}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="hidden md:flex items-center gap-1">
-              {[{ k: "TLM", ok: linkOk }, { k: "GPS", ok: gpsOk }].map(it => (
-                <div key={it.k} className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 ${it.ok ? "bg-emerald-500/10 border-emerald-500/20" : "bg-zinc-800 border-white/10"}`}>
-                  <span className={`w-1 h-1 rounded-full ${it.ok ? "bg-emerald-400" : "bg-zinc-500"}`} />
-                  <span className="text-[9px] tracking-widest font-bold text-zinc-400">{it.k}</span>
-                </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <div className="hidden items-center gap-1 lg:flex">
+              {[
+                { k: "TLM", ok: linkOk },
+                { k: "GPS", ok: gpsOk },
+                { k: "CAM", ok: eng.cameraStatus === "CONNECTED" },
+              ].map((it) => (
+                <span
+                  key={it.k}
+                  className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 ${it.ok ? "border-emerald-500/25 bg-emerald-500/10" : "border-white/10 bg-[#0a1424]"}`}
+                >
+                  <span className={`h-1 w-1 rounded-full ${it.ok ? "bg-emerald-400" : "bg-slate-600"}`} />
+                  <span className="text-[8px] font-bold tracking-[0.12em] text-slate-400">{it.k}</span>
+                </span>
               ))}
             </div>
-            <div className="h-5 w-px bg-white/10 hidden md:block shrink-0" />
-            <div className="hidden sm:flex flex-col items-end leading-none shrink-0">
-              <span className="text-[8px] tracking-[0.14em] text-zinc-500 font-semibold">UTC</span>
-              <span className="mono-num text-[11px] font-bold text-white tracking-widest">{utc.toLocaleTimeString("en-GB", { hour12: false })}</span>
+            <div className="hidden flex-col items-end leading-none xl:flex">
+              <span className="text-[8px] font-semibold tracking-[0.16em] text-slate-500">UTC</span>
+              <span className="mono-num text-[11px] font-bold tracking-widest text-slate-200">{utc.toLocaleTimeString("en-GB", { hour12: false })}</span>
             </div>
-            <div className="h-5 w-px bg-white/10 hidden md:block shrink-0" />
-            <button onClick={() => setShowFlightPlan(true)} className="h-7 px-2 rounded-md bg-white/5 border border-white/10 flex items-center gap-1 hover:bg-white/10 transition" title="Flight Plan">
-              <Settings2 className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden xl:inline text-[9px] tracking-widest font-bold text-zinc-400">PLAN</span>
+            <button
+              onClick={() => eng.setPresentation(true)}
+              className="flex h-7 items-center gap-1 rounded-md border border-sky-400/25 bg-sky-500/10 px-2 text-[9px] font-bold tracking-[0.12em] text-sky-200 hover:bg-sky-500/20"
+              title="Presentation mode (Esc to exit)"
+            >
+              <MonitorPlay className="h-3 w-3" /> <span className="hidden xl:inline">PRESENT</span>
             </button>
-            <Link to="/" className="h-7 px-2 rounded-md bg-white/5 border border-white/10 flex items-center hover:bg-white/10 transition">
-              <span className="text-[9px] tracking-widest font-bold text-zinc-400">HOME</span>
-            </Link>
+            <button
+              onClick={() => setShowFlightPlan(true)}
+              className="flex h-7 items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 hover:bg-white/10"
+              title="Flight plan"
+            >
+              <Settings2 className="h-3.5 w-3.5 text-sky-300" />
+            </button>
           </div>
         </div>
 
-        <div className="border-t border-white/[0.06] bg-[#0a1430]/60 backdrop-blur">
-          <div className="mx-auto max-w-[1920px] px-3 xl:px-4 h-[32px] flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <div className="hidden sm:flex items-center gap-1">
-                <button onClick={eng.startMission} className="h-6 px-2.5 rounded bg-cyan-500 text-[#031018] text-[10px] font-bold tracking-widest flex items-center gap-1 hover:bg-cyan-400 transition">
-                  <Play className="w-3 h-3" /> START
+        {/* Navigation + transport */}
+        <div className="border-t border-white/[0.06] bg-[#070f1c]/80">
+          <div className="mx-auto flex min-h-[36px] max-w-[1920px] items-center gap-2 px-3 py-1 xl:px-4">
+            <nav className="scrollbar-none flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => eng.setActiveTab(tab.id)}
+                  className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-[9px] font-bold tracking-[0.1em] transition whitespace-nowrap ${
+                    eng.activeTab === tab.id
+                      ? "bg-sky-500 text-[#031018] shadow-sm"
+                      : "text-slate-500 hover:bg-white/[0.05] hover:text-slate-200"
+                  }`}
+                  title={tab.label}
+                >
+                  <tab.icon className="h-3 w-3" />
+                  {tab.short}
                 </button>
-                <button onClick={eng.pauseMission} className={`h-6 px-2.5 rounded border text-[10px] font-bold tracking-widest flex items-center gap-1 transition ${eng.simRunning ? "bg-amber-500/15 border-amber-500/30 text-amber-300" : "bg-white/5 border-white/10 text-zinc-300"}`}>
-                  {eng.simRunning ? <><Pause className="w-3 h-3" /> PAUSE</> : <><Play className="w-3 h-3" /> RESUME</>}
-                </button>
-                <button onClick={eng.resetMission} className="h-6 px-2 rounded bg-white/5 border border-white/10 text-[10px] font-bold tracking-widest flex items-center gap-1 hover:bg-white/10 transition">
-                  <RotateCcw className="w-3 h-3" /> RESET
-                </button>
-              </div>
-              <div className="flex items-center gap-0.5 bg-[#0f1a2e] rounded p-0.5 border border-white/10">
-                {([1, 2, 5, 10] as const).map(s => (
-                  <button key={s} onClick={() => eng.setSimSpeed(s)} className={`px-1.5 py-0.5 rounded text-[10px] mono-num font-bold ${eng.simSpeed === s ? "bg-cyan-500 text-[#031018]" : "text-zinc-400 hover:text-white"}`}>{s}×</button>
+              ))}
+            </nav>
+
+            <div className="hidden shrink-0 items-center gap-1 md:flex">
+              <button onClick={eng.startMission} className="flex h-6 items-center gap-1 rounded bg-sky-500 px-2 text-[9px] font-bold tracking-[0.12em] text-[#031018] hover:bg-sky-400" title="Start mission">
+                <Play className="h-3 w-3" /> START
+              </button>
+              <button
+                onClick={eng.pauseMission}
+                className={`flex h-6 items-center gap-1 rounded border px-1.5 text-[9px] font-bold tracking-[0.12em] transition ${eng.simRunning ? "border-amber-400/30 bg-amber-500/15 text-amber-300" : "border-white/10 bg-white/5 text-slate-300"}`}
+                title={eng.simRunning ? "Pause simulation" : "Resume simulation"}
+              >
+                {eng.simRunning ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              </button>
+              <button onClick={eng.resetMission} className="flex h-6 items-center rounded border border-white/10 bg-white/5 px-1.5 text-slate-300 hover:bg-white/10" title="Reset mission">
+                <RotateCcw className="h-3 w-3" />
+              </button>
+              <div className="flex items-center gap-0.5 rounded border border-white/10 bg-[#0a1424] p-0.5">
+                {([1, 2, 5, 10] as const).map((s) => (
+                  <button key={s} onClick={() => eng.setSimSpeed(s)} className={`rounded px-1 py-0.5 text-[9px] mono-num font-bold ${eng.simSpeed === s ? "bg-sky-500 text-[#031018]" : "text-slate-400 hover:text-white"}`}>{s}×</button>
                 ))}
               </div>
             </div>
 
-            <div className="h-4 w-px bg-white/10 hidden md:block" />
-
-            <div className="flex items-center gap-0.5 bg-[#0f1a2e] rounded p-0.5 border border-white/10">
-              {([30, 60, 300, 600, -1] as TimeWindow[]).map(w => (
-                <button key={String(w)} onClick={() => setTimeWindow(w)} className={`px-2 py-0.5 rounded text-[10px] mono-num font-semibold ${timeWindow === w ? "bg-white text-[#0a1430]" : "text-zinc-400 hover:text-white"}`}>
-                  {w === -1 ? "ALL" : w >= 60 ? `${w / 60}M` : `${w}S`}
-                </button>
-              ))}
+            <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+              <span className={`flex items-center gap-1.5 text-[9px] font-semibold tracking-[0.12em] ${stale ? "text-rose-300" : "text-slate-400"}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${stale ? "animate-pulse bg-rose-400" : eng.playback ? "bg-violet-400" : "bg-emerald-400"}`} />
+                {eng.playback ? `REC ${eng.playback.rate}×` : `${eng.packetStats.rateHz.toFixed(1)} Hz`}
+              </span>
+              <Pill tone={eng.packetStats.invalid > 0 ? "warn" : "neutral"}>{eng.packetStats.invalid} INV</Pill>
+              <Pill tone={eng.packetStats.lossPct > 5 ? "crit" : "neutral"}>{eng.packetStats.lossPct.toFixed(1)}% LOSS</Pill>
             </div>
 
-            <div className="flex-1 hidden md:block" />
-
-            <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] tracking-widest font-semibold ${stale ? "text-[#ff3d57]" : "text-zinc-400"}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${stale ? "bg-[#ff3d57] animate-pulse" : "bg-emerald-400"}`} />
-              {stale ? `LOST — ${eng.timeSinceLastPacket.toFixed(1)}s` : `${eng.packetRate.toFixed(1)} Hz`}
-            </span>
-
-            <span className={`hidden md:inline-flex items-center gap-1 text-[9px] tracking-widest font-bold px-1.5 py-0.5 rounded border ${eng.prediction.status === "ACTIVE" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-300" : eng.prediction.status === "FALLBACK" ? "bg-amber-500/10 border-amber-500/20 text-amber-300" : eng.prediction.status === "READY" ? "bg-sky-500/10 border-sky-500/20 text-sky-300" : "bg-zinc-800 border-white/10 text-zinc-500"}`}>
-              PRED: {eng.prediction.status}
-            </span>
-
-            <button onClick={() => exportCsv(eng.packets, eng.settings.missionName)} className="h-6 px-2.5 rounded bg-white text-[#0a1430] text-[10px] font-bold tracking-widest flex items-center gap-1 hover:bg-zinc-100 transition">
-              <Download className="w-3 h-3" /> CSV
+            <button
+              onClick={() => exportCsv(eng.packets, eng.settings.missionName)}
+              className="flex h-6 shrink-0 items-center gap-1 rounded bg-white px-2.5 text-[9px] font-bold tracking-[0.12em] text-[#0a1430] hover:bg-slate-100"
+              title="Export buffered telemetry as CSV"
+            >
+              <Download className="h-3 w-3" /> CSV
             </button>
           </div>
         </div>
 
-        {eng.isSim && (
-          <div className="bg-amber-500/10 border-y border-amber-500/20 text-center py-0.5">
-            <span className="text-[10px] tracking-[0.14em] font-bold text-amber-300">⚠ SIMULATION — SYNTHETIC DATA · PLAN: {eng.flightPlan.name}</span>
+        {/* Status ribbons */}
+        {eng.playback && (
+          <div className="border-y border-violet-400/25 bg-violet-500/10 py-0.5 text-center">
+            <span className="text-[9px] font-bold tracking-[0.18em] text-violet-200">
+              RECORDED FLIGHT PLAYBACK — LIVE INGESTION IS ISOLATED FROM THIS REPLAY
+            </span>
           </div>
         )}
-        {!eng.isSim && stale && eng.timeSinceLastPacket > 3 && (
-          <div className="bg-red-500/10 border-y border-red-500/20 text-center py-0.5">
-            <span className="text-[10px] tracking-[0.14em] font-bold text-red-300">⚠ TELEMETRY LOST — {eng.timeSinceLastPacket.toFixed(1)}s AGO</span>
+        {!eng.playback && eng.isSim && (
+          <div className="border-y border-amber-500/20 bg-amber-500/10 py-0.5 text-center">
+            <span className="text-[9px] font-bold tracking-[0.14em] text-amber-300">
+              SIMULATION — SYNTHETIC DATA FROM THE FLIGHT PLAN · NOT A REAL FLIGHT
+            </span>
           </div>
         )}
-        {!eng.isSim && eng.prediction.status === "FALLBACK" && (
-          <div className="bg-sky-500/10 border-y border-sky-500/20 text-center py-0.5">
-            <span className="text-[10px] tracking-[0.14em] font-bold text-sky-300">🔵 FALLBACK PREDICTION ACTIVE</span>
+        {!eng.playback && !eng.isSim && stale && (
+          <div className="flex items-center justify-center gap-2 border-y border-rose-500/25 bg-rose-500/10 py-0.5">
+            <WifiOff className="h-3 w-3 text-rose-300" />
+            <span className="text-[9px] font-bold tracking-[0.16em] text-rose-300">
+              TELEMETRY LOST — {eng.timeSinceLastPacket.toFixed(1)}s SINCE LAST PACKET · VALUES FROZEN
+            </span>
           </div>
         )}
-
-        <div className="lg:hidden border-t border-white/[0.06] overflow-x-auto">
-          <div className="flex items-center gap-0.5 px-2 py-1.5 min-w-max">
-            {TABS.map(tab => (
-              <button key={tab.id} onClick={() => eng.setActiveTab(tab.id)} className={`px-2.5 py-1.5 rounded text-[10px] font-bold tracking-widest flex items-center gap-1 transition whitespace-nowrap ${eng.activeTab === tab.id ? "bg-cyan-500 text-[#031018]" : "text-zinc-500 hover:text-zinc-200"}`}>
-                <tab.icon className="w-3 h-3" />
-                {tab.shortLabel ?? tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </header>
 
-      <main className="mx-auto max-w-[1920px] w-full px-3 xl:px-4 py-3 flex-1 relative z-10">
+      <PlaybackBar />
+
+      <main className="relative z-10 mx-auto w-full max-w-[1920px] flex-1 px-3 py-2.5 xl:px-4">
         {renderTab()}
       </main>
 
-      <footer className="border-t border-white/5 py-2 relative z-10">
-        <div className="mx-auto max-w-[1920px] px-3 xl:px-4 flex flex-col sm:flex-row items-center justify-between gap-1 text-[9px] tracking-widest text-zinc-600">
-          <span>© {new Date().getFullYear()} {eng.settings.teamName} • {eng.settings.groundStationName} • CanSat GCS v2.0</span>
-          <span className="flex items-center gap-2">
-            <span className="mono-num">T+ {latest ? latest.missionTime.toFixed(1) : "0.0"}s • {latest?.state ?? "STANDBY"}</span>
-            <span>•</span>
-            <span>{eng.isSim ? "SIM" : "LIVE"} • {eng.packets.length.toLocaleString()} PKTS</span>
+      <footer className="relative z-10 border-t border-white/[0.05] py-1.5">
+        <div className="mx-auto flex max-w-[1920px] flex-col items-center justify-between gap-1 px-3 text-[9px] tracking-[0.14em] text-slate-600 sm:flex-row xl:px-4">
+          <span>© {new Date().getFullYear()} {eng.settings.teamName} · {eng.settings.groundStationName} · Rocket/CanSat Ground Station Control</span>
+          <span className="mono-num flex items-center gap-2">
+            <span>T+ {(latest?.missionTime ?? 0).toFixed(1)}s</span>
+            <span>·</span>
+            <span>{latest?.state ?? "STANDBY"}</span>
+            <span>·</span>
+            <span>{eng.playback ? "RECORDED" : eng.isSim ? "SIM" : "LIVE"} · {eng.packets.length.toLocaleString()} PKTS</span>
           </span>
         </div>
       </footer>
 
       <FlightPlanDialog open={showFlightPlan} onClose={() => setShowFlightPlan(false)} flightPlan={eng.flightPlan} onSave={eng.setFlightPlan} />
-
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(0,229,255,0.18); border-radius: 999px; }
-      `}</style>
     </div>
   );
 }

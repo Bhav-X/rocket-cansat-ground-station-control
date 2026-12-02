@@ -1,16 +1,16 @@
 {
-  "name": "freebuff.com application",
-  "short_name": "freebuff.com",
-  "description": "freebuff.com application",
-  "start_url": "/",
+  "name": "Rocket/CanSat Ground Station Control",
+  "short_name": "CanSat GCS",
+  "description": "Rocket/CanSat Ground Station Control — live telemetry, flight playback and sensor analysis.",
+  "start_url": "/gcs",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#000000",
+  "background_color": "#070b18",
+  "theme_color": "#070b18",
   "icons": [
     {
-      "src": "/logo.png",
+      "src": "/logo.svg",
       "sizes": "any",
-      "type": "image/png",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     }
   ]

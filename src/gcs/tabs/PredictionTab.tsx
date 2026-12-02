@@ -12,7 +12,7 @@ import { useMemo } from "react";
 import {
   TrendingUp, Activity, Rocket, Clock3, Gauge, Navigation,
   AlertTriangle, ShieldCheck, MapPinned, Timer, Target,
-  Radio, Zap,
+  Radio, Zap, Info,
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -27,6 +27,8 @@ interface Props {
   latest: TelemetryPacket | null;
   stale: boolean;
   isSim: boolean;
+  /** True while a black-box recording is driving the station. */
+  recorded?: boolean;
 }
 
 function statusMeta(status: PredictionState["status"]) {
@@ -59,8 +61,10 @@ function PredictionTooltip({ active, payload }: any) {
   );
 }
 
-export default function PredictionTab({ prediction, flightPlan, packets, latest, stale, isSim }: Props) {
-  const meta = statusMeta(prediction.status);
+export default function PredictionTab({ prediction, flightPlan, packets, latest, stale, isSim, recorded = false }: Props) {
+  const meta = recorded
+    ? { label: "FLIGHT-PLAN FORECAST — RECORDED REPLAY", color: "bg-violet-500/15 border-violet-400/30 text-violet-200", dot: "bg-violet-400" }
+    : statusMeta(prediction.status);
 
   const stats = useMemo(() => {
     const pred = prediction.predicted;
@@ -153,12 +157,23 @@ export default function PredictionTab({ prediction, flightPlan, packets, latest,
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <span className={`text-[9px] tracking-widest font-bold px-2 py-1 rounded border ${isSim ? "bg-amber-500/10 border-amber-500/20 text-amber-300" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-300"}`}>
-            {isSim ? "SIM — PREDICTED vs SIMULATED" : "LIVE — PREDICTED vs MEASURED"}
+          <span className={`text-[9px] tracking-widest font-bold px-2 py-1 rounded border ${recorded ? "bg-violet-500/10 border-violet-400/25 text-violet-200" : isSim ? "bg-amber-500/10 border-amber-500/20 text-amber-300" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-300"}`}>
+            {recorded ? "RECORDED — PREDICTED vs LOGGED" : isSim ? "SIM — PREDICTED vs SIMULATED" : "LIVE — PREDICTED vs MEASURED"}
           </span>
           {stale && <span className="text-[10px] tracking-widest font-bold text-[#ff3d57]">● STALE</span>}
         </div>
       </div>
+
+      {/* Provenance while replaying a black-box recording */}
+      {recorded && (
+        <div className="rounded-lg border border-violet-400/25 bg-violet-500/10 px-4 py-2 flex items-center gap-2">
+          <Info className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+          <span className="text-[10px] leading-4 tracking-wide text-violet-100/85">
+            REPLAYING A RECORDED FLIGHT — THE LOGGED TRACK COMES FROM THE BLACK BOX; THE PREDICTED LINE IS THE SAVED FLIGHT-PLAN
+            TRAJECTORY, NOT A LIVE FORECAST.
+          </span>
+        </div>
+      )}
 
       {/* Fallback banner */}
       {prediction.status === "FALLBACK" && (

@@ -1,4 +1,11 @@
+.env
 .env.local
+.env.*.local
 node_modules
 dist
 src/convex/_generated
+.tmp-verify/
+isolate/
+*.log
+.DS_Store
+coverage/

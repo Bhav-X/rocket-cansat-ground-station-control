@@ -1,94 +1,136 @@
-# CanSat Ground Control Station (GCS) — v1
+# Rocket/CanSat Ground Station Control
 
-A single-screen, aerospace-grade telemetry dashboard for CanSat flights. Dark instrumentation aesthetic, real-time charts, packet logging, GPS trail, camera panel, and a built-in flight simulator so the entire station works with no hardware.
+An aerospace-style Mission Control for a CanSat programme: dense live telemetry, grouped flight graphs,
+PPM and wind analysis, packet diagnostics, and a black-box player that replays a recorded flight through
+the same screens as a live one.
 
-> **V1 scope (as requested):** live telemetry tiles + real-time charts + packet log + CSV export + ground-station health. No 3D model, no Leaflet — kept out of v1 for focus and performance.
-
----
-
-## Quick start
+Everything runs in the browser. There is no backend to deploy and no database requirement — the station
+speaks WebSocket, Web Serial, and CSV/JSON recordings.
 
 ```bash
-bun install
-bun run dev   # http://localhost:5173
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # typecheck + production build
+node scripts/verify-telemetry.mjs   # parser / recording / bridge verification
 ```
 
-No backend, radio, or camera is required. The app boots in **SIMULATION** and starts generating packets at 10 Hz.
+The station boots in **SIMULATION** with a physics-derived flight from the Flight Plan, so every screen
+can be demonstrated without hardware. Simulation is always labelled; nothing simulated is presented as a
+measurement.
 
 ---
 
-## Using the station
+## 1. Mission Control (first screen)
 
-### Simulation (default)
+The opening screen answers, without tabbing: what phase, how high, how long, what environment, where,
+is the link healthy, what does the camera see, and how far through the flight are we.
 
-- App launches with `● SIMULATION — NO LIVE TELEMETRY` banner.
-- Controls in the sub-header: **START / PAUSE / RESET** and speed **1× 2× 5× 10×**.
-- Speed compresses the flight profile (altitude, velocity, pressure, etc.) but keeps the packet rate at ~10 Hz so graphs stay readable.
-- Flight profile (~180 s loop): `STANDBY (0–8s) → ARMED → LAUNCH → ASCENT (15–40s, apogee ~905 m) → APOGEE → DESCENT (parachute) → LANDED → RECOVERY → loops`.
+| Area | Contents |
+| --- | --- |
+| Status band | Flight phase, mission clock (T±), mission name, ground station, source badge, phase timeline, progress, apogee |
+| Altitude panel | Barometric altitude (large), AGL, GNSS altitude, sparkline, apogee, GNSS fix state |
+| Link & comms | Packets received/valid, rate, loss %, gap count, last-packet interval, RSSI with bar meter |
+| Camera | Prominent feed panel (MJPEG / still JPEG / MP4 / WebM), HUD overlay with mission time, fullscreen, reconnect |
+| Flight vector | Vertical speed, acceleration magnitude + AZ, velocity sparkline |
+| Attitude | Mini artificial horizon plus roll / pitch / yaw |
+| Environment | Temperature, pressure, and — **only when reported** — humidity, PPM, wind direction/speed |
+| Power | Pack voltage, charge %, current, per-cell voltage |
+| Ground track | GPS flight path (colour-coded by altitude), GS marker, live position, predicted path |
+| Sensor health | Per-subsystem OK / WARN / STALE / ABSENT, link source summary |
+| Event log | Latest events with mission time and category |
+| Inline trends | Altitude, temperature, battery voltage, payload channels |
 
-### LIVE / PAUSED
-
-- **LIVE** streams everything; **PAUSED** freezes charts/table while packets still buffer in the background. Resume catches up without dropping data.
-
-### Time window
-
-`30s / 60s / 5min / 10min / ALL` — rolling window on all 8 graphs. Data outside the window is kept for CSV export.
-
-### Packet monitor
-
-- Table shows newest first, 100 visible rows; full history (up to 20,000 packets) is kept in memory and exported.
-- Columns: `TIME | PKT | STATE | ALT | VEL | TEMP | VOLT | RSSI | STATUS`.
-
-### CSV export
-
-- **EXPORT CSV** (header) exports the full buffered history.
-- **EXPORT RECENT 5K** and **EXPORT ALL CSV** in the footer/table also work.
-- Headers: `timestamp, mission_time, packet_id, altitude, vertical_velocity, temperature, pressure, battery_voltage, battery_current, battery_percentage, latitude, longitude, gps_altitude, gps_satellites, acceleration_x/y/z, gyro_x/y/z, roll, pitch, yaw, rssi, state`.
-
-### Camera
-
-- Supports any browser-compatible URL: MJPEG, HLS (`<img>`/`<video>` via URL), or plain image endpoint.
-- Set **CAMERA STREAM URL** in **Settings → Connectivity**. Empty → animated grid placeholder with `CAMERA NO SIGNAL`. The panel shows `REC • FPS • latency` and a **RECONNECT** toggle that flips `CONNECTED / NO SIGNAL`.
-
-### GPS / Map
-
-- Lightweight SVG trail (no external tiles, no API key). Normalizes lat/lon of the visible window, draws the flight path, ground station marker, and pulsing CanSat position.
-- Footer shows `LAT / LON / GPS ALT / SATS`. Shows `GPS NO FIX` overlay when `<4` sats or stale.
-
-### System status
-
-- `TELEMETRY LINK • BATTERY • GPS • SIGNAL` tiles + battery bar + RSSI bars + **GROUND STATION** packet-rate/latency/buffer card.
-- Link health: `PACKETS • Hz • packet loss % • LAST PACKET s ago`. After ~3.5 s without packets values freeze and show `STALE`.
-
-### Commands
-
-`PING`, `REQ TLM`, `CALIBRATE`, `START`, `STOP`, `RESET` — simulated ACK after ~600 ms (`CMD SENT → CMD ACK/FAILED`), and forwarded over WebSocket when in real mode.
-
-### Alerts
-
-- `INFO / WARNING / ERROR / CRITICAL` generated on state transitions, low battery, low sats, weak RSSI.
-- Dismiss individually or **Clear**. No browser popups.
-
-### Settings (gear icon)
-
-- `TEAM NAME`, `MISSION NAME`, `GROUND STATION`, `TELEMETRY WEBSOCKET URL`, `CAMERA URL`, `TIME WINDOW`, `GRAPH RATE`, `SIMULATION toggle`.
-- Persisted to `localStorage` (`gcs_settings_v1`). Includes an architecture diagram.
+Missing channels are hidden and explicitly called out. A payload without a humidity sensor never shows a
+humidity number.
 
 ---
 
-## Connecting real hardware (no UI rewrite needed)
+## 2. Tabs
+
+| Tab | Purpose |
+| --- | --- |
+| **Mission Control** | Overview described above |
+| **Telemetry** | Every decoded field with its data-source badge (LIVE / SIM / REC / PRED) |
+| **Attitude** | Artificial horizon, CSS-3D vehicle model, gyro/accel, IMU health |
+| **Graphs** | Grouped plots: Flight Dynamics, Environmental, Gas/PPM, GNSS, Wind, Power, Communications. Scroll to zoom, drag to pan, double-click to reset, legend to toggle series, optional prediction overlay |
+| **GNSS / Map** | Large ground track with predicted path, fix quality, distance/bearing from the pad, recent fixes, copy-coordinates for recovery |
+| **PPM Sensors** | Gas concentration tabs — current, min/max/average, history, calibration, multi-channel |
+| **Wind Analysis** | Digital compass, direction history, polar wind rose, statistics (direction-only sensors never show speed) |
+| **Timeline & Events** | Phase gantt with durations, filterable event log, recorded statistics |
+| **Black Box** | CSV/JSON upload, transport, mission summary, recording format reference |
+| **Packet Monitor** | Packet table, arrival-rate graph, invalid/duplicate/gap counters |
+| **Serial Monitor** | Bridge/firmware console output |
+| **Prediction** | Physics-based pre-flight / adaptive / fallback trajectory |
+| **Flight Plan** | Vehicle, parachute, launch and environment model |
+| **System** | Link configuration (WebSocket, USB radio, camera), diagnostics, sensor matrix, station settings |
+
+**Presentation mode** (header → PRESENT, `Esc` to exit) shows only phase, clock, altitude, camera, key
+channels, progress, link health and the altitude trace — sized for a projector.
+
+---
+
+## 3. Data provenance — enforced, not decorative
+
+| Source | Badge | Meaning |
+| --- | --- | --- |
+| Live radio | `LIVE` | Measured values received from the vehicle/ground station |
+| Physics model | `SIM` | Synthetic from the Flight Plan; not a real flight |
+| Recording | `REC` | Measured values from an imported flight file, replayed |
+| Prediction | `PRED` | Model output from the Flight Plan, never mixed into measured series |
+
+Rules baked into the implementation:
+
+- A frame with no recognised telemetry field is **rejected** and counted as invalid — never zero-filled into the charts.
+- Optional sensors (humidity, PPM, wind) stay absent until a packet carries them.
+- Unit and gas name for PPM are operator-configured; calibration is display-only, CSV keeps raw values.
+- Wind speed is never estimated from vehicle yaw.
+- Playback is isolated from live ingestion; stopping playback restores the previous mode.
+
+---
+
+## 4. Connecting a real ground station
 
 ```
-CanSat → Radio (LoRa / XBee / Wi-Fi) → Ground receiver (ESP32 / RPi / modem)
-                                      ↓
-                              Backend bridge (serial → WebSocket)
-                                      ↓
-                           ws://host:8080/telemetry  →  GCS
+CanSat → radio receiver → ground-station bridge → WebSocket → this dashboard
 ```
 
-1. Run a bridge that reads serial/radio and broadcasts JSON over WebSocket.
-2. In **Settings** set `TELEMETRY WEBSOCKET URL` (e.g. `ws://192.168.1.50:8080/telemetry`) and disable **SIMULATION**.
-3. The bridge may send a partial packet — missing fields are coerced with sensible defaults. Required shape (see `src/types/telemetry.ts`):
+Only one hop needs software you write: the bridge (serial/radio → WebSocket). Two supported paths:
+
+### A. WebSocket bridge (recommended)
+
+Any process that emits newline-delimited JSON over WebSocket works. A dependency-free bridge is included:
+
+```bash
+# terminal 1 — broadcast whatever arrives on stdin to ws://localhost:8080/telemetry
+node bridge/ws-bridge.mjs --port 8080
+
+# terminal 2 — feed it the radio
+cat /dev/ttyUSB0 | node bridge/ws-bridge.mjs --port 8080
+# or from an ESP32/RPi HTTP/Serial producer, or replay a captured log:
+node bridge/ws-bridge.mjs --port 8080 --replay flight.jsonl --rate 5
+```
+
+Then in **System → Ground Station Link**: set the URL (e.g. `ws://192.168.1.50:8080/telemetry`) and press
+**LIVE LINK**. `GET /health` reports client count and line counters.
+
+The bridge also accepts `key=value` lines (`alt=302.4,vspeed=5.1,state=ASCENT`), so simple Arduino
+`Serial.println` output works unchanged through a serial-to-stdin pipe.
+
+### B. USB radio directly in the browser (Web Serial)
+
+Chrome/Edge on `https` or `localhost` can open the receiver's serial port with no bridge at all:
+**System → Direct USB Radio → CONNECT RADIO** (select baud; default 115200). Expected input is
+newline-delimited JSON or `key=value` telemetry.
+
+### C. Existing WebSocket endpoint
+
+Any receiver that already speaks WebSocket (ESP32, Raspberry Pi, Node, Python) only needs the packet shape
+below. Reconnection uses exponential backoff (1 s → 30 s); values freeze to `STALE` after 3.5 s without a
+packet instead of resetting to zero.
+
+### Packet shape
+
+Canonical frame (all fields optional except a recognisable measurement):
 
 ```json
 {
@@ -99,6 +141,7 @@ CanSat → Radio (LoRa / XBee / Wi-Fi) → Ground receiver (ESP32 / RPi / modem)
   "verticalVelocity": 8.4,
   "temperature": 23.7,
   "pressure": 95.2,
+  "humidity": 61.2,
   "batteryVoltage": 7.41,
   "batteryCurrent": 0.42,
   "batteryPercentage": 67.2,
@@ -106,77 +149,148 @@ CanSat → Radio (LoRa / XBee / Wi-Fi) → Ground receiver (ESP32 / RPi / modem)
   "longitude": 77.5946,
   "gpsAltitude": 543.1,
   "gpsSatellites": 10,
-  "accelerationX": 0.12,
-  "accelerationY": -0.08,
-  "accelerationZ": 9.81,
-  "gyroX": 1.2,
-  "gyroY": -0.9,
-  "gyroZ": 4.1,
-  "roll": 12.4,
-  "pitch": -4.2,
-  "yaw": 182.3,
+  "accelerationX": 0.12, "accelerationY": -0.08, "accelerationZ": 9.81,
+  "gyroX": 1.2, "gyroY": -0.9, "gyroZ": 4.1,
+  "roll": 12.4, "pitch": -4.2, "yaw": 182.3,
+  "ppm": 412,
+  "ppmChannels": [
+    { "id": "mq135", "name": "MQ-135", "value": 412, "unit": "ppm" },
+    { "id": "pm25", "name": "PM2.5", "value": 12, "unit": "µg/m³" }
+  ],
+  "windDirection": 225,
+  "windSpeed": 3.4,
   "rssi": -61,
   "state": "ASCENT"
 }
 ```
 
-- `state` must be one of `STANDBY | ARMED | LAUNCH | ASCENT | APOGEE | DESCENT | PAYLOAD | LANDED | RECOVERY | SIMULATION | LINK_LOST`.
-- Simulation and real packets flow through the **same** `ingestPacket` path — the UI never knows the source.
+Accepted shorthands (case-insensitive parent keys `telemetry`/`data`/`payload` are unwrapped):
+`alt, vspeed, temp, pres, rh, vbat, curr, batt_pct, lat, lon, lng, gps_alt, sats, ax/ay/az, gx/gy/gz,
+wind_dir, wind_mps, pkt, seq, t, mst, phase`. States: `STANDBY ARMED LAUNCH ASCENT APOGEE DESCENT
+PAYLOAD LANDED RECOVERY SIMULATION LINK_LOST` (aliases such as `FLYING`, `CHUTE`, `TOUCHDOWN`, `IDLE`
+are mapped).
 
-WebSocket client uses exponential backoff reconnect. Link loss freezes values and marks them `STALE` instead of zeroing.
+Optional PPM channels may also arrive flat: `co2, co, nh3, ch4, voc, pm25, pm10, ppm1…ppm4`.
+
+### Hosting reality check
+
+This is a static Vite application. It **connects out** to a WebSocket; it cannot **host** one.
+
+- Serving the dashboard over `https` means the browser blocks `ws://` (mixed content). Use `wss://`, serve the
+  dashboard over plain `http` on the local network, or tunnel the bridge with TLS.
+- Web Serial requires a secure context (`https` or `localhost`) — it is not available on plain `http://<LAN-IP>`.
+- WebSocket bind addresses, radio drivers and serial permissions are ground-station-side concerns; the browser
+  cannot open a raw serial device without Web Serial.
 
 ---
 
-## Architecture
+## 5. Black box — recorded flight playback
+
+**Black Box → CHOOSE FILE** (or drag & drop). Accepted:
+
+- **CSV** — the station's own export, or a flight-computer log. Header aliases are normalised. Time comes from
+  `mission_time`, or from `timestamp`/`time`/`ts` in epoch, `T+12.5`, `+12.5s`, `mm:ss` or `hh:mm:ss` form; if
+  there is no `state`, phases are inferred from altitude/velocity (clearly derived, never claimed as measured
+  phases). A file with no recognisable time column imports with an explicit warning and will not animate.
+- **JSON** — array of packets, `{ "packets": [...] }`, `{ "telemetry": [...] }`, or JSON Lines.
+- **Replay current buffer** — demonstrates playback from the in-memory session buffer (labelled as such).
+- **Flight Footage** — drop the camera clip (MP4 / WebM / MOV) beside the telemetry file. It is seeked from the
+  mission clock, plays at the transport speed, and pauses/scrubs with the replay. `OFFSET` aligns clip second 0
+  with `T+00:00:00` (positive when the camera started before launch). The offset lives in the engine, so it is
+  shared by Mission Control, Presentation mode and the Black Box tab, and survives tab switches. If the clip does
+  not cover the current playhead the panel says so instead of showing an unrelated frame.
+
+Transport: play/pause, restart, stop (returns to live), scrub slider with phase markers, 0.25×–50× speed,
+jump-to-seconds, jump-to-phase buttons, and a persistent transport bar on every tab.
+
+Synchronised on playback: every number, all graphs (progressive reveal), ground track, flight phase and
+timeline, 3D attitude, sensor health, event log and camera overlay. Screens that are not flight data keep their
+normal role: Prediction shows the logged track against the saved flight-plan forecast (labelled as such),
+Flight Plan and System stay configuration screens, and Serial Monitor logs the import. Stopping restores the
+previous live/simulation state.
+
+Mission summary after (or during) playback: apogee + time, duration, max climb/descent, ground range, sample
+rate, packet count, temperature/pressure ranges, minimum battery, GNSS lock %, mean RSSI, max wind.
+
+CSV headers written by this station (new columns appended, older files still import):
+
+```
+timestamp,mission_time,packet_id,altitude,vertical_velocity,temperature,pressure,
+battery_voltage,battery_current,battery_percentage,latitude,longitude,gps_altitude,
+gps_satellites,acceleration_x,acceleration_y,acceleration_z,gyro_x,gyro_y,gyro_z,
+roll,pitch,yaw,rssi,state,humidity,ppm,wind_speed,wind_direction
+```
+
+---
+
+## 6. PPM and wind specifics
+
+**PPM** — the gas is never assumed. Configure sensor name, measurand text, unit, full scale and calibration
+(`displayed = raw × slope + offset`) in the PPM tab. Each channel reported in a packet gets independent
+history, min/max/average, sample count and a last-update timestamp.
+
+**Wind** — detection is capability-based:
+
+| Reported fields | UI |
+| --- | --- |
+| `windDirection` only | Compass, cardinal, direction history, wind rose, direction statistics. No speed anywhere |
+| `windDirection` + `windSpeed` | Adds speed history, mean/max speed, gust ratio, speed-coloured rose |
+| neither | Explicit "no wind sensor detected" panel with the expected fields |
+
+Direction is meteorological (the bearing the wind comes **from**). The circular mean is computed with vector
+averaging, not an arithmetic average of degrees.
+
+---
+
+## 7. Verification
+
+```bash
+node scripts/verify-telemetry.mjs
+```
+
+Bundles the real parser and recording modules with esbuild and asserts 17 behaviours: canonical frames,
+ESP32 shorthand, nested envelopes, `key=value` lines, rejection of invalid frames, optional humidity/PPM/wind
+channel capture (including camelCase JSON keys), mission-time derivation, CSV/JSON/JSONL import, phase inference, summary statistics, and a
+**live WebSocket round-trip through `bridge/ws-bridge.mjs`** parsed with the dashboard's own parser.
+
+```bash
+npm run build   # tsc -b && vite build
+```
+
+**What this does not prove:** no physical CanSat, radio modem or serial adapter was available in this
+environment, so real-hardware timing, RF loss behaviour and camera stream compatibility are untested. The
+wire contract, parser, import formats and bridge transport are tested. Camera URLs must be reachable from the
+browser (CORS is not required for `<img>`/`<video>`, but the host must be reachable).
+
+---
+
+## 8. Architecture
 
 ```
 src/
-  types/telemetry.ts      TelemetryPacket, MissionState, CSV_HEADERS
-  gcs/simulation.ts       generateSimPacket(elapsedSec, packetId) — physics-like profile
-  gcs/useTelemetryEngine.ts  single hook: history buffer, sim loop, WS, stale, alerts, derived stats
-  gcs/exportCsv.ts        exportCsv(packets, missionName)
-  pages/Gcs.tsx           single-screen dashboard (header, tiles, map, camera, altitude tape, 8 charts, packet table, alerts, settings)
-  index.css               aerospace dark theme (CSS variables, gcs-panel, mono-num)
+  types/telemetry.ts        TelemetryPacket (incl. optional humidity/PPM/wind), settings, CSV headers
+  gcs/
+    useTelemetryEngine.ts   single engine: physics sim, WebSocket, Web Serial, playback, alerts, health
+    telemetryParse.ts       tolerant frame parser shared by every ingest path
+    playback.ts             CSV/JSON/JSONL import, phase inference, mission summary
+    simulation.ts           analytic fallback flight profile
+    physicsEngine.ts        drag/atmosphere/drogue model + prediction
+    components.tsx          panels, stats, meters, sparklines, phase timeline, zoomable charts
+    graphConfigs.ts         every chart definition (shared by overview + graph tab)
+    CameraPanel.tsx         MJPEG / image / video / synced local clip
+    GroundTrack.tsx         GPS projection with altitude-coloured path
+    PlaybackBar.tsx         global transport
+    PresentationView.tsx    projector mode
+    tabs/*                  one module per tab
+  pages/Gcs.tsx             station shell, navigation, transport, ribbons
+bridge/ws-bridge.mjs        dependency-free stdin → WebSocket bridge (+ /health)
+scripts/verify-telemetry.mjs
 ```
 
-- **History:** capped at 20,000 packets, table shows 100 visible, charts use `visiblePackets` filtered by time window.
-- **Performance:** rolling buffer, `ResponsiveContainer` + `isAnimationActive={false}`, throttled UTC + stale ticks (250 ms), no chart object recreation per packet.
-- **State:** `LIVE / PAUSED` keeps a snapshot so paused graphs don't drop data.
+**Performance:** packet history capped at 20,000; charts stride-sample to ≤700 points; playback slices the
+recording at the playhead; the mission summary folds every 25 packets rather than every frame; charts disable
+entry animation and the graph workspace filters by mission time (so playback windows behave correctly rather
+than relying on wall-clock timestamps).
 
----
-
-## Adding a new telemetry field
-
-1. Extend `TelemetryPacket` in `src/types/telemetry.ts` and `CSV_HEADERS`.
-2. Update `generateSimPacket` in `src/gcs/simulation.ts` to produce it.
-3. Add ingest mapping in `useTelemetryEngine.ts` (`ws.onmessage` → `pkt`).
-4. Add a `TelemetryTile` or a line in the charts in `src/pages/Gcs.tsx`.
-5. Extend `exportCsv` row construction.
-
-For a new graph: copy one entry in the `maps` array inside `Gcs.tsx` (`title / unit / keys / color`) — no other wiring needed.
-
----
-
-## Replacing simulation with real telemetry
-
-- Flip **SIMULATION OFF** in Settings. The sim interval is torn down, WS connects to `settings.wsUrl`.
-- Or hardcode: set `isSim` initial to `false` in `useTelemetryEngine.ts`.
-- To change the packet format, edit only the `ws.onmessage` parser; every consumer reads `TelemetryPacket`.
-
----
-
-## Build
-
-```bash
-bun run build
-bun run preview
-```
-
----
-
-## Notes
-
-- Primary target: 1920×1080 (single viewport, dense), minimum 1280×720 (secondary panels collapse, page scrolls). Not optimized for mobile.
-- No Three.js / Leaflet in v1 by design; attitude is a horizon indicator + ROLL/PITCH/YAW. The hook is ready for a future `<Canvas>` if needed.
-- Auth (`/auth`, Convex) is still present in the template but the GCS is public at `/` and `/gcs` per the single-operator brief.
-
+**Target display:** 1920×1080 primary, 1440-wide laptops supported, mobile usable with a scrolling tab bar.
+Presentation mode is tuned for a projector at 1080p.

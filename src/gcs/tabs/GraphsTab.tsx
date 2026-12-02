@@ -1,136 +1,171 @@
 /**
- * Graphs Tab — Selectable individual graphs with actual vs predicted overlay.
+ * Graph workspace — grouped, zoomable, provenance-aware telemetry plots.
+ *
+ * Sections mirror how the mission is actually analysed: flight dynamics,
+ * environment, gas, GNSS, wind, power and comms. Every chart carries its unit,
+ * mission-time axis, tooltip with UTC timestamp, per-series toggles, wheel zoom
+ * and drag-pan. Sections that the payload does not support are not shown.
  */
-import { useState, useMemo } from "react";
-import {
-  BarChart3, Maximize2, TrendingUp,
-} from "lucide-react";
-import type { TelemetryPacket, FlightPlan, PredictionState } from "@/types/telemetry";
-import { TelemetryGraph, type GraphConfig, type TimeWindow } from "../components";
+import { useMemo, useState } from "react";
+import { BarChart3, Maximize2, Minimize2, TrendingUp, SlidersHorizontal } from "lucide-react";
+import { useTelemetry } from "@/gcs/TelemetryContext";
+import { TelemetryGraph, filterWindow, fmtMissionTime, Pill, type TimeWindow } from "@/gcs/components";
+import { ALTITUDE_GRAPH, buildGraphGroups } from "@/gcs/graphConfigs";
+import type { TelemetryPacket } from "@/types/telemetry";
 
-interface Props {
-  packets: TelemetryPacket[];
-  flightPlan: FlightPlan;
-  prediction: PredictionState;
-  timeWindow: TimeWindow;
-}
+const WINDOWS: TimeWindow[] = [30, 60, 300, 600, -1];
 
-const ALL_GRAPHS: GraphConfig[] = [
-  { title: "ALTITUDE", unit: "m", keys: [{ k: "altitude", color: "#00e5ff", name: "ALT" }, { k: "gpsAltitude", color: "rgba(0,229,255,0.35)", name: "GPS ALT" }] },
-  { title: "VELOCITY", unit: "m/s", keys: [{ k: "verticalVelocity", color: "#00e676", name: "VEL" }] },
-  { title: "ACCELERATION", unit: "m/s²", keys: [{ k: "accelerationX", color: "#ff3d57", name: "AX" }, { k: "accelerationY", color: "#00e5ff", name: "AY" }, { k: "accelerationZ", color: "#00e676", name: "AZ" }] },
-  { title: "TEMPERATURE", unit: "°C", keys: [{ k: "temperature", color: "#ffca28", name: "TEMP" }] },
-  { title: "PRESSURE", unit: "kPa", keys: [{ k: "pressure", color: "#a78bfa", name: "PRES" }] },
-  { title: "BATTERY", unit: "V / A", keys: [{ k: "batteryVoltage", color: "#00e676", name: "VOLT" }, { k: "batteryCurrent", color: "rgba(255,202,40,0.9)", name: "CURR" }] },
-  { title: "GYROSCOPE", unit: "°/s", keys: [{ k: "gyroX", color: "#ff3d57", name: "GX" }, { k: "gyroY", color: "#00e5ff", name: "GY" }, { k: "gyroZ", color: "#ffca28", name: "GZ" }] },
-  { title: "ORIENTATION", unit: "°", keys: [{ k: "roll", color: "#ff3d57", name: "ROLL" }, { k: "pitch", color: "#00e5ff", name: "PITCH" }, { k: "yaw", color: "#00e676", name: "YAW" }] },
-  { title: "SIGNAL", unit: "dBm", keys: [{ k: "rssi", color: "#00e5ff", name: "RSSI" }] },
-];
+export default function GraphsTab() {
+  const eng = useTelemetry();
+  const { packets, prediction, isSim } = eng;
+  const [section, setSection] = useState<string>("all");
+  const [windowSec, setWindowSec] = useState<TimeWindow>(300);
+  const [single, setSingle] = useState(false);
+  const [showPrediction, setShowPrediction] = useState(false);
 
-type ViewMode = "grid" | "single";
+  const availability = useMemo(
+    () => ({
+      ppm: packets.some((p) => p.ppm !== undefined || (p.ppmChannels?.length ?? 0) > 0),
+      wind: packets.some((p) => p.windDirection !== undefined),
+      windSpeed: packets.some((p) => p.windSpeed !== undefined),
+      humidity: packets.some((p) => p.humidity !== undefined),
+    }),
+    [packets],
+  );
 
-export default function GraphsTab({ packets, flightPlan, prediction, timeWindow }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [selectedGraph, setSelectedGraph] = useState(0);
-  const [expandedGraph, setExpandedGraph] = useState<string | null>(null);
+  const groups = useMemo(() => buildGraphGroups(availability), [availability]);
+  const windowed = useMemo(() => filterWindow(packets, windowSec), [packets, windowSec]);
 
-  // Merge actual + predicted altitude for overlay chart
-  const mergedAltitude = useMemo(() => {
-    if (prediction.predicted.length === 0) return packets;
-    // Create predicted packet entries for chart overlay
-    const predPackets: TelemetryPacket[] = prediction.predicted.map(p => ({
-      timestamp: Date.now() + (p.missionTime - (packets[0]?.missionTime ?? 0)) * 1000,
-      packetId: 0,
-      missionTime: p.missionTime,
-      dataSource: "PREDICTED" as const,
-      altitude: p.altitude,
-      verticalVelocity: p.velocity,
-      temperature: 0,
-      pressure: 0,
-      batteryVoltage: 0,
-      batteryCurrent: 0,
-      batteryPercentage: 0,
-      latitude: p.latitude,
-      longitude: p.longitude,
-      gpsAltitude: p.altitude,
-      gpsSatellites: 0,
-      accelerationX: 0,
-      accelerationY: 0,
-      accelerationZ: p.acceleration,
-      gyroX: 0,
-      gyroY: 0,
-      gyroZ: 0,
-      roll: 0,
-      pitch: 0,
-      yaw: 0,
-      rssi: 0,
-      state: p.state,
-    }));
-    return [...packets, ...predPackets];
-  }, [packets, prediction.predicted]);
+  const altitudeWithPrediction = useMemo(() => {
+    if (!showPrediction || prediction.predicted.length === 0) return windowed;
+    const rows: TelemetryPacket[] = windowed.map((p) => ({ ...p }));
+    const lastActual = rows[rows.length - 1]?.missionTime ?? 0;
+    const future = prediction.predicted.filter((p) => p.missionTime >= lastActual);
+    for (const p of future) {
+      rows.push({
+        ...(windowed[windowed.length - 1] ?? ({} as TelemetryPacket)),
+        missionTime: p.missionTime,
+        timestamp: Date.now(),
+        packetId: 0,
+        altitude: Number.NaN,
+        gpsAltitude: Number.NaN,
+        predictedAltitude: p.altitude,
+        dataSource: "PREDICTED",
+        state: p.state,
+      } as unknown as TelemetryPacket);
+    }
+    return rows;
+  }, [windowed, prediction.predicted, showPrediction]);
 
-  const windowedData = useMemo(() => {
-    if (timeWindow === -1) return mergedAltitude;
-    const cutoff = Date.now() - timeWindow * 1000;
-    return mergedAltitude.filter(p => p.timestamp >= cutoff);
-  }, [mergedAltitude, timeWindow]);
+  const altitudeConfig = useMemo(
+    () =>
+      showPrediction
+        ? {
+            ...ALTITUDE_GRAPH,
+            keys: [...ALTITUDE_GRAPH.keys, { k: "predictedAltitude", color: "#c4b5fd", name: "PREDICTED", dash: true }],
+          }
+        : ALTITUDE_GRAPH,
+    [showPrediction],
+  );
 
-  const expandedConfig = expandedGraph ? ALL_GRAPHS.find(g => g.title === expandedGraph) : null;
+  const visibleGroups = section === "all" ? groups : groups.filter((g) => g.id === section);
+  const totalGraphs = groups.reduce((a, g) => a + g.graphs.length, 0);
 
   return (
-    <div className="space-y-3">
-      {/* Controls */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <div className="flex items-center gap-1 bg-[#0f1a2e] rounded-md p-0.5 border border-white/10">
-          <button onClick={() => setViewMode("grid")} className={`px-3 py-1.5 rounded text-[11px] font-bold tracking-widest ${viewMode === "grid" ? "bg-cyan-500 text-[#031018]" : "text-zinc-400 hover:text-white"}`}>
-            GRID
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
+          <button
+            onClick={() => setSection("all")}
+            className={`px-2.5 py-1 rounded text-[10px] font-bold tracking-widest uppercase ${section === "all" ? "bg-sky-500 text-[#04121a]" : "text-slate-400 hover:text-white"}`}
+          >
+            All
           </button>
-          <button onClick={() => setViewMode("single")} className={`px-3 py-1.5 rounded text-[11px] font-bold tracking-widest ${viewMode === "single" ? "bg-cyan-500 text-[#031018]" : "text-zinc-400 hover:text-white"}`}>
-            SINGLE
-          </button>
-        </div>
-        {viewMode === "single" && (
-          <div className="flex items-center gap-1 flex-wrap">
-            {ALL_GRAPHS.map((g, i) => (
-              <button
-                key={g.title}
-                onClick={() => setSelectedGraph(i)}
-                className={`px-2.5 py-1 rounded text-[10px] font-bold tracking-widest ${selectedGraph === i ? "bg-white text-[#0a1430]" : "bg-white/5 border border-white/10 text-zinc-400 hover:text-white"}`}
-              >
-                {g.title}
-              </button>
-            ))}
-          </div>
-        )}
-        {prediction.predicted.length > 0 && (
-          <span className="text-[9px] tracking-widest font-bold px-2 py-1 rounded border bg-sky-500/10 border-sky-500/20 text-sky-300">
-            PREDICTION AVAILABLE
-          </span>
-        )}
-      </div>
-
-      {/* Graph grid */}
-      {viewMode === "grid" ? (
-        <div className="grid grid-cols-12 gap-3">
-          {ALL_GRAPHS.map((g) => (
-            <div key={g.title} className="col-span-12 md:col-span-6 xl:col-span-4">
-              <TelemetryGraph
-                config={g}
-                data={windowedData}
-                height={168}
-              />
-            </div>
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              onClick={() => setSection(g.id)}
+              className={`px-2.5 py-1 rounded text-[10px] font-bold tracking-widest uppercase ${section === g.id ? "bg-sky-500 text-[#04121a]" : "text-slate-400 hover:text-white"}`}
+            >
+              {g.label}
+            </button>
           ))}
         </div>
-      ) : (
-        <div className="w-full" style={{ height: "calc(100vh - 240px)", minHeight: 400 }}>
-          <TelemetryGraph
-            config={ALL_GRAPHS[selectedGraph]}
-            data={windowedData}
-            height={Math.max(400, window.innerHeight - 240)}
-          />
+
+        <div className="flex items-center gap-1 rounded border border-white/10 bg-[#0b1428] p-0.5">
+          {WINDOWS.map((w) => (
+            <button
+              key={String(w)}
+              onClick={() => setWindowSec(w)}
+              className={`px-2 py-0.5 rounded text-[10px] mono-num font-semibold ${windowSec === w ? "bg-white text-[#0a1430]" : "text-slate-400 hover:text-white"}`}
+            >
+              {w === -1 ? "ALL" : w >= 60 ? `${w / 60}M` : `${w}S`}
+            </button>
+          ))}
         </div>
-      )}
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <Pill tone={eng.playback ? "record" : isSim ? "warn" : "ok"} dot>
+            {eng.playback ? "RECORDED" : isSim ? "SIM DATA" : "LIVE DATA"}
+          </Pill>
+          <button
+            onClick={() => setShowPrediction((v) => !v)}
+            disabled={prediction.predicted.length === 0}
+            className={`h-7 px-2 rounded border text-[9px] font-bold tracking-widest flex items-center gap-1 disabled:opacity-40 ${showPrediction ? "border-violet-400/40 bg-violet-500/15 text-violet-200" : "border-white/10 bg-white/5 text-slate-400 hover:text-white"}`}
+            title="Overlay the physics prediction on the altitude chart"
+          >
+            <TrendingUp className="w-3 h-3" /> PREDICTION
+          </button>
+          <button
+            onClick={() => setSingle((v) => !v)}
+            className="h-7 px-2 rounded border border-white/10 bg-white/5 text-[9px] font-bold tracking-widest text-slate-400 hover:text-white flex items-center gap-1"
+            title={single ? "Show all graphs" : "Focus a single graph"}
+          >
+            {single ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            {single ? "GRID" : "FOCUS"}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 px-1 text-[9px] tracking-widest text-slate-600">
+        <SlidersHorizontal className="w-3 h-3" />
+        <span>{windowed.length.toLocaleString()} POINTS IN WINDOW · {totalGraphs} CHARTS · SCROLL = ZOOM · DRAG = PAN · DOUBLE-CLICK = RESET</span>
+        <span className="ml-auto mono-num">{fmtMissionTime(windowed[0]?.missionTime ?? 0)} → {fmtMissionTime(windowed[windowed.length - 1]?.missionTime ?? 0)}</span>
+      </div>
+
+      {visibleGroups.map((group) => (
+        <div key={group.id} className="space-y-2">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-3.5 h-3.5 text-sky-400/70" />
+            <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-300">{group.label}</h3>
+            <span className="text-[9px] tracking-widest text-slate-600">{group.hint}</span>
+            <span className="ml-auto text-[9px] mono-num text-slate-600">{group.graphs.length} CHARTS</span>
+          </div>
+          <div className={`grid grid-cols-12 gap-2.5 ${single ? "" : ""}`}>
+            {group.graphs.map((config) => {
+              const isAltitude = config.title === ALTITUDE_GRAPH.title;
+              const isSingle = single && section !== "all";
+              return (
+                <div key={`${group.id}-${config.title}`} className={isSingle ? "col-span-12" : "col-span-12 xl:col-span-6"}>
+                  <TelemetryGraph
+                    config={isAltitude ? altitudeConfig : config}
+                    data={isAltitude ? altitudeWithPrediction : windowed}
+                    height={isSingle ? 520 : 230}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <div className="rounded border border-white/[0.06] bg-white/[0.015] px-3 py-2 text-[9px] leading-4 tracking-wider text-slate-600">
+        {availability.ppm || availability.humidity || availability.wind ? (
+          <>OPTIONAL SECTIONS ARE DRIVEN BY THE PAYLOAD: {availability.humidity ? "HUMIDITY " : ""}{availability.ppm ? "PPM " : ""}{availability.wind ? "WIND DIRECTION " : ""}{availability.windSpeed ? "WIND SPEED " : ""}DETECTED.</>
+        ) : (
+          <>NO HUMIDITY / PPM / WIND CHANNELS IN THIS TELEMETRY — THOSE SECTIONS ARE HIDDEN RATHER THAN FILLED WITH PLACEHOLDERS.</>
+        )}
+      </div>
     </div>
   );
 }
