@@ -1,0 +1,119 @@
+ALL RIGHTS RESERVED — PERSONAL USE ONLY
+Rocket/CanSat Ground Station Control
+
+Copyright (c) 2026 Bhavy Jindal (GitHub: Bhav-X). All rights reserved.
+
+This license applies to every file in this repository ("the Software"), including
+source code, documentation, flight plans, sample recordings and images.
+
+This is NOT an open-source license. No permission is granted except the limited
+permission stated in Section 1. Anything not expressly permitted is prohibited.
+
+
+1. PERMITTED USE
+
+   You may:
+
+   (a) view, read and study the source code on GitHub;
+
+   (b) fork the repository within GitHub, to the extent GitHub's Terms of Service
+       allow it (a fork on GitHub does not grant any right to redistribute,
+       publish or ship the Software or any part of it elsewhere);
+
+   (c) run, compile and modify the Software for your own personal,
+       non-commercial use, including in your own personal, hobby, academic or
+       student projects (for example your own CanSat, rocketry or telemetry
+       work), provided that you:
+
+         (i)  do not publish, distribute or make the Software or any modified
+              version available to anyone else, in source or built form;
+
+         (ii) keep this notice and all copyright notices intact in any copy you
+              make for yourself; and
+
+         (iii) do not present the Software or a modified version as your own
+               work.
+
+   (d) open an issue on the GitHub repository to report a bug, request a
+       correction, or suggest a feature or addition. By submitting an issue you
+       give the copyright owner permission to use that suggestion, without
+       obligation or compensation, in the Software.
+
+
+2. PROHIBITED USE
+
+   You may NOT:
+
+   (a) redistribute, publish, upload, post, share, sublicense, sell, rent, lend
+       or otherwise make the Software, or any modified or derivative version of
+       it, available to any other person, in source or built form — including in
+       another repository (public or private), a website, an app store, a
+       package registry, a file host, a course handout or a distributed product;
+
+   (b) copy the Software, in whole or in substantial part, into a new project
+       that is published, distributed or made available to others;
+
+   (c) use the Software, or any part of it, for commercial purposes, including
+       in a product or service you sell, license, host for paying users, or use
+       in the operation of a business, without prior written permission under
+       Section 3;
+
+   (d) remove, obscure or alter any copyright notice, author attribution or this
+       license text;
+
+   (e) claim authorship of the Software, or of any substantial part of it.
+
+
+3. PERMISSION REQUESTS (COMMERCIAL USE, REDISTRIBUTION, FEATURE REQUESTS)
+
+   Commercial use, redistribution, publishing, or any use beyond Section 1
+   requires the prior written permission of the copyright owner.
+
+   To request permission — or to propose a correction, addition or new feature
+   that you would like to see included — open an issue on the project's GitHub
+   repository:
+
+       https://github.com/Bhav-X/rocket-cansat-ground-station-control/issues
+
+   Permission is granted only if the copyright owner states it in writing for
+   the specific use described. A general statement, an issue comment that does
+   not expressly grant permission, or silence is not permission. Accepted
+   changes are implemented by the copyright owner in this repository; opening an
+   issue or a pull request does not transfer ownership of the project or grant
+   any right to distribute it.
+
+
+4. NO WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, ACCURACY OF TELEMETRY OR FLIGHT DATA, AND
+   NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT OWNER BE LIABLE FOR ANY
+   CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH
+   THE SOFTWARE OR ITS USE. This Software is not flight-certified and must not
+   be relied on as the sole means of safing or recovering a vehicle.
+
+
+5. TERMINATION
+
+   Any breach of this license terminates, automatically and immediately, every
+   permission granted in Section 1. On termination you must stop using the
+   Software and delete all copies in your possession or control.
+
+
+6. ENFORCEMENT
+
+   The Software is protected by copyright. Use outside the permissions in this
+   license is copyright infringement, not merely a breach of these terms.
+
+   The copyright owner may, at their discretion, submit a takedown notice under
+   the Digital Millennium Copyright Act (DMCA) to GitHub for any repository,
+   site or service that hosts or distributes the Software or a derivative
+   without permission (GitHub's DMCA process:
+   https://github.com/contact/dmca), and may pursue any other remedy available
+   under applicable law.
+
+   If you believe you have permission that this license does not reflect, or you
+   believe a takedown was submitted in error, contact the copyright owner
+   through the repository's issue tracker or GitHub profile before continuing to
+   use or distribute the Software.
