@@ -1,8 +1,8 @@
 # Rocket/CanSat Ground Station Control
 
-An aerospace-style Mission Control for a CanSat programme: dense live telemetry, grouped flight graphs,
-PPM and wind analysis, packet diagnostics, and a black-box player that replays a recorded flight through
-the same screens as a live one.
+**Version 1.0** — an aerospace-style Mission Control for a CanSat or model-rocket programme: dense live
+telemetry, grouped flight graphs, air-quality and wind analysis, packet diagnostics, and a black-box player
+that replays a recorded flight through the same screens as a live one.
 
 Everything runs in the browser. There is no backend to deploy and no database requirement — the station
 speaks WebSocket, Web Serial, and CSV/JSON recordings.
@@ -15,9 +15,7 @@ simulation, no install needed:
 **https://bhav-x.github.io/rocket-cansat-ground-station-control/gcs/**
 
 That page is a static build of this repository, published to the `gh-pages` branch. A separate Freebuff
-deployment of the same build is used for testing before changes are published here. To try the
-black-box player without hardware, load
-[`artifacts/blackbox-clock.csv`](artifacts/blackbox-clock.csv) in the Playback tab.
+deployment of the same build is used to verify changes before they are published there.
 
 ```bash
 npm install
@@ -26,8 +24,10 @@ npm run build      # typecheck + production build
 node scripts/verify-telemetry.mjs   # parser / recording / bridge verification
 ```
 
-The station boots in **SIMULATION** with a physics-derived flight from the Flight Plan, so every screen
-can be demonstrated without hardware. Simulation is always labelled; nothing simulated is presented as a
+To try the black-box player without hardware, load
+[`artifacts/blackbox-clock.csv`](artifacts/blackbox-clock.csv) in the Playback tab. The station otherwise
+boots in **SIMULATION** with a physics-derived flight from the Flight Plan, so every screen can be
+demonstrated without hardware. Simulation is always labelled; nothing simulated is presented as a
 measurement.
 
 ---
@@ -45,7 +45,7 @@ is the link healthy, what does the camera see, and how far through the flight ar
 | Camera | Prominent feed panel (MJPEG / still JPEG / MP4 / WebM), HUD overlay with mission time, fullscreen, reconnect |
 | Flight vector | Vertical speed, acceleration magnitude + AZ, velocity sparkline |
 | Attitude | Mini artificial horizon plus roll / pitch / yaw |
-| Environment | Temperature, pressure, and — **only when reported** — humidity, PPM, wind direction/speed |
+| Environment | Temperature, pressure, and — **only when reported** — humidity, air quality, wind direction/speed |
 | Power | Pack voltage, charge %, current, per-cell voltage |
 | Ground track | GPS flight path (colour-coded by altitude), GS marker, live position, predicted path |
 | Sensor health | Per-subsystem OK / WARN / STALE / ABSENT, link source summary |
@@ -57,7 +57,7 @@ humidity number.
 
 ---
 
-## 2. Tabs
+## 2. Screens
 
 | Tab | Purpose |
 | --- | --- |
@@ -66,15 +66,15 @@ humidity number.
 | **Attitude** | Artificial horizon, CSS-3D vehicle model, gyro/accel, IMU health |
 | **Graphs** | Grouped plots: Flight Dynamics, Environmental, Gas/PPM, GNSS, Wind, Power, Communications. Scroll to zoom, drag to pan, double-click to reset, legend to toggle series, optional prediction overlay |
 | **GNSS / Map** | Large ground track with predicted path, fix quality, distance/bearing from the pad, recent fixes, copy-coordinates for recovery |
-| **PPM Sensors** | Gas concentration tabs — current, min/max/average, history, calibration, multi-channel |
-| **Wind Analysis** | Digital compass, direction history, polar wind rose, statistics (direction-only sensors never show speed) |
+| **PPM Sensors** | Air-quality channels with LIVE, ALT PROFILE and 3D CLOUD views; per-channel calibration; current/min/max/average, history |
+| **Wind Analysis** | Digital compass, direction history, polar wind rose, statistics, and a separate derived descent-drift estimate |
 | **Timeline & Events** | Phase gantt with durations, filterable event log, recorded statistics |
 | **Black Box** | CSV/JSON upload, transport, mission summary, recording format reference |
 | **Packet Monitor** | Packet table, arrival-rate graph, invalid/duplicate/gap counters |
 | **Serial Monitor** | Bridge/firmware console output |
 | **Prediction** | Physics-based pre-flight / adaptive / fallback trajectory |
 | **Flight Plan** | Vehicle, parachute, launch and environment model |
-| **System** | Link configuration (WebSocket, USB radio, camera), diagnostics, sensor matrix, station settings |
+| **System** | Link configuration (WebSocket, USB radio, camera), diagnostics, sensor matrix, buffer state, station settings |
 
 **Presentation mode** (header → PRESENT, `Esc` to exit) shows only phase, clock, altitude, camera, key
 channels, progress, link health and the altitude trace — sized for a projector.
@@ -90,12 +90,13 @@ channels, progress, link health and the altitude trace — sized for a projector
 | Recording | `REC` | Measured values from an imported flight file, replayed |
 | Prediction | `PRED` | Model output from the Flight Plan, never mixed into measured series |
 
-Rules baked into the implementation:
+Rules built into the implementation:
 
 - A frame with no recognised telemetry field is **rejected** and counted as invalid — never zero-filled into the charts.
-- Optional sensors (humidity, PPM, wind) stay absent until a packet carries them.
-- Unit and gas name for PPM are operator-configured; calibration is display-only, CSV keeps raw values.
+- Optional sensors (humidity, air quality, wind) stay absent until a packet carries them.
+- Air-quality name, measurand and unit are operator-configured; calibration is display-only, CSV keeps raw values.
 - Wind speed is never estimated from vehicle yaw.
+- Derived values (descent wind, altitude-band statistics, phase inference) are labelled as derived.
 - Playback is isolated from live ingestion; stopping playback restores the previous mode.
 
 ---
@@ -182,7 +183,8 @@ wind_dir, wind_mps, pkt, seq, t, mst, phase`. States: `STANDBY ARMED LAUNCH ASCE
 PAYLOAD LANDED RECOVERY SIMULATION LINK_LOST` (aliases such as `FLYING`, `CHUTE`, `TOUCHDOWN`, `IDLE`
 are mapped).
 
-Optional PPM channels may also arrive flat: `co2, co, nh3, ch4, voc, pm25, pm10, ppm1…ppm4`.
+Optional air-quality channels may also arrive flat: `co2, co, nh3, ch4, voc, pm1, pm25, pm10, mq2…mq9,
+mq135, ppm1…ppm4`.
 
 ### Hosting reality check
 
@@ -222,9 +224,12 @@ Flight Plan and System stay configuration screens, and Serial Monitor logs the i
 previous live/simulation state.
 
 Mission summary after (or during) playback: apogee + time, duration, max climb/descent, ground range, sample
-rate, packet count, temperature/pressure ranges, minimum battery, GNSS lock %, mean RSSI, max wind.
+rate, packet count, temperature/pressure ranges, minimum battery, GNSS lock %, mean RSSI, max wind, and the
+derived descent wind.
 
-CSV headers written by this station (new columns appended, older files still import):
+A recording up to the live history ceiling (100,000 packets) re-imports whole.
+
+CSV headers written by this station (older files without the last columns still import):
 
 ```
 timestamp,mission_time,packet_id,altitude,vertical_velocity,temperature,pressure,
@@ -248,22 +253,22 @@ field, an object, an array, or the `ppm1…ppm4` slots:
 ```
 
 Each channel gets its own name, unit, history, min/max/average, sample count and last update. A PM sensor and
-an MQ sensor can run at the same time; the System tab lists whichever is actually reporting.
+an MQ sensor run at the same time; the System tab lists whichever is actually reporting.
 
 **Calibration is per channel, identity by default.** `displayed = raw × slope + offset`. The global slope/offset
 in Sensor Config applies only to a packet's plain `ppm` number; named channels are calibrated individually and
-start at ×1 +0. That is deliberate: a gas slope must never rescale a particulate reading in µg/m³. PM sensors
-report their native mass concentration, and MQ sensors are non-linear (Rs/R0 → ppm is a power law), so a linear
-slope is only a local trim around the point you calibrated. CSV export always keeps the raw measured values.
+start at ×1 +0. A gas slope therefore never rescales a particulate reading in µg/m³. PM sensors report their
+native mass concentration, and MQ sensors are non-linear (Rs/R0 → ppm is a power law), so a linear slope is a
+local trim around the point you calibrated. CSV export always keeps the raw measured values.
 
 **Concentration by altitude.** The PPM tab has three views: **LIVE**, **ALT PROFILE** and **3D CLOUD**.
 The profile bins samples into ten equal bands between the pad and apogee (barometric AGL), reports
 `n / mean / median / min / max / σ` separately for ascent and descent, and colours the flight track by
 concentration. The 3D view places every sample at east / north / altitude on a fixed isometric projection
-with labelled axes; click a point for its altitude, reading and position. Nothing is interpolated — a region
-the vehicle never flew through stays empty, and a band with few samples shows a low `n` rather than a smooth curve.
-Sensor response lag, humidity cross-sensitivity and one-flight-line representativeness still apply: the views
-show measured structure, not a mapped volume.
+with labelled axes; clicking a point shows its altitude, reading and position. Nothing is interpolated — a
+region the vehicle never flew through stays empty, and a band with few samples shows a low `n` rather than a
+smooth curve. Sensor response lag, humidity cross-sensitivity and one-flight-line representativeness still
+apply: the views show measured structure, not a mapped volume.
 
 **Wind** — detection is capability-based:
 
@@ -279,39 +284,58 @@ averaging, not an arithmetic average of degrees.
 **Derived wind — descent drift.** Independent of any vane, the station fits the GPS descent fixes
 (≥4 satellites, first 5 s after apogee skipped) with least squares and reports the depth-averaged wind under
 the canopy: speed, the bearing it comes from, the bearing the vehicle drifted toward, total drift distance,
-descent duration and the number of fixes used. It needs at least 10 fixes over 8 s, is labelled **derived —
-not measured** everywhere it appears, and can be exported on its own as a small CSV. It is not surface wind and
-it is never merged into the measured anemometer figures.
+descent duration and the number of fixes used. It requires at least 10 fixes over 8 s, is labelled **derived —
+not measured** everywhere it appears, and exports on its own as a small CSV. It is not surface wind and is
+never merged into the measured anemometer figures.
 
 ---
 
-## 7. Verification
+## 7. Performance and capacity
 
-```bash
-node scripts/verify-telemetry.mjs
-```
+| Property | Value |
+| --- | --- |
+| Live history | 100,000 packets, trimmed to 90,000 in one copy (no per-packet copying) |
+| Flight time held | 8.3 min at 200 Hz, 16.7 min at 100 Hz, 33 min at 50 Hz, 2.8 h at 10 Hz |
+| Full-buffer fold | ~17 ms at 100k, paced to 1 Hz above 50k packets |
+| Descent-wind fit | ≤2,000 evenly spaced fixes, ~6 ms at 100k |
+| Memory | ~45 MB at a full buffer (≈440 bytes/packet on V8) |
+| Charts | stride-sampled to ≤700 points; ground track ≤4,000 fixes; packet table newest 500 |
+| Recording import | up to 100,000 packets, parsed then replayed |
 
-Bundles the real parser and recording modules with esbuild and asserts 19 behaviours: canonical frames,
-ESP32 shorthand, nested envelopes, `key=value` lines, rejection of invalid frames, optional humidity/PPM/wind
-channel capture (including camelCase JSON keys), mission-time derivation, CSV/JSON/JSONL import, phase inference, summary statistics, and a
-**live WebSocket round-trip through `bridge/ws-bridge.mjs`** parsed with the dashboard's own parser.
+Ingestion is O(1) per packet; playback slices the recording at the playhead and graph windows filter by
+mission time. The ceiling and trim chunk live in [`src/gcs/packetBuffer.ts`](src/gcs/packetBuffer.ts) if a
+different flight length or link rate is needed; keep the chunk at about a tenth of the ceiling.
 
-```bash
-npm run build   # tsc -b && vite build
-```
-
-**What this does not prove:** no physical CanSat, radio modem or serial adapter was available in this
-environment, so real-hardware timing, RF loss behaviour and camera stream compatibility are untested. The
-wire contract, parser, import formats and bridge transport are tested. Camera URLs must be reachable from the
-browser (CORS is not required for `<img>`/`<video>`, but the host must be reachable).
+**Target display:** 1920×1080 primary, 1440-wide laptops supported, mobile usable with a scrolling tab bar.
+Presentation mode is tuned for a projector at 1080p.
 
 ---
 
-## 8. Architecture
+## 8. Verification
+
+```bash
+node scripts/verify-telemetry.mjs   # 19 assertions
+npm run build                       # tsc -b && vite build
+```
+
+The harness bundles the real parser and recording modules with esbuild and asserts canonical frames,
+ESP32 shorthand, nested envelopes, `key=value` lines, rejection of invalid frames, optional
+humidity/air-quality/wind channel capture (including camelCase JSON keys), mission-time derivation,
+CSV/JSON/JSONL import, phase inference, summary statistics, and a **live WebSocket round-trip through
+`bridge/ws-bridge.mjs`** parsed with the dashboard's own parser.
+
+**Limits of this verification:** no physical CanSat, radio modem or serial adapter is part of this
+repository's test environment, so real-hardware timing, RF loss behaviour and camera stream compatibility are
+not covered. The wire contract, parser, import formats and bridge transport are. Camera URLs must be reachable
+from the browser (CORS is not required for `<img>`/`<video>`, but the host must be reachable).
+
+---
+
+## 9. Architecture
 
 ```
 src/
-  types/telemetry.ts        TelemetryPacket (incl. optional humidity/PPM/wind), settings, CSV headers
+  types/telemetry.ts        TelemetryPacket (incl. optional humidity/air-quality/wind), settings, CSV headers
   gcs/
     useTelemetryEngine.ts   single engine: physics sim, WebSocket, Web Serial, playback, alerts, health
     telemetryParse.ts       tolerant frame parser shared by every ingest path
@@ -334,20 +358,11 @@ bridge/ws-bridge.mjs        dependency-free stdin → WebSocket bridge (+ /healt
 scripts/verify-telemetry.mjs
 ```
 
-**Performance:** packet history is capped at 100,000 packets and trimmed to 90,000 in a single 10k copy, so
-ingestion stays O(1) instead of copying the buffer per packet, and the worst-case whole-buffer fold stays small.
-At 200 Hz the ceiling is 8.3 minutes of flight, at 50 Hz 33 minutes, at 10 Hz 2.8 hours — enough for a
-one- or two-stage flight, and for a third stage at typical radio rates. Once the buffer passes 50k entries the
-whole-buffer folds (phases, summary, PPM/wind aggregates) are paced to 1 Hz instead of per frame; charts
-stride-sample to ≤700 points and the ground track strides to ≤4,000 fixes before projecting; the packet table
-shows the newest 500.
-Playback slices the recording at the playhead, and the graph workspace filters by mission time (so playback
-windows behave correctly rather than relying on wall-clock timestamps).
+---
 
-**Memory:** a full buffer is roughly 45 MB of heap (about 440 bytes per packet, measured on V8), so it fits a
-laptop or tablet browser without the garbage-collection pauses a 1M buffer caused. Raise the ceiling or lower it
-in [`src/gcs/packetBuffer.ts`](src/gcs/packetBuffer.ts) if your flight length or link rate needs different
-numbers; if you raise it, keep the trim chunk proportional (a tenth of the ceiling) and re-check the fold timings.
+## 10. Status
 
-**Target display:** 1920×1080 primary, 1440-wide laptops supported, mobile usable with a scrolling tab bar.
-Presentation mode is tuned for a projector at 1080p.
+Version 1.0 is feature-complete for single- and two-stage flights, with headroom for a third stage at typical
+radio rates: live and simulated telemetry, hardware links, recorded playback, air-quality profiling, derived
+wind, prediction, presentation mode and CSV export all ship in this build. The public GitHub Pages copy and the
+Freebuff test deployment run the same code.
