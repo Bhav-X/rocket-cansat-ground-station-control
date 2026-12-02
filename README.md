@@ -11,7 +11,7 @@ speaks WebSocket, Web Serial, and CSV/JSON recordings.
 
 No install needed — open it and it boots into labelled simulation:
 
-- **GitHub Pages:** https://bhav-x.github.io/rocket-cansat-ground-station-control/gcs
+- **GitHub Pages:** https://bhav-x.github.io/rocket-cansat-ground-station-control/gcs/
 - **Mirror:** https://cansat-mission-control-ha5nkt.freebuff.site/gcs
 
 Both are the same static build. To try the black-box player without hardware, load
